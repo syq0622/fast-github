@@ -57,6 +57,15 @@ csc /target:winexe /codepage:65001 /optimize+ /out:极速GitHub.exe ^
     src\Engine.cs src\Api.cs src\Extra.cs src\Ui.cs src\Cli.cs
 ```
 
+
+### 本机一键发布（不走 CI）
+
+```powershell
+$env:GH_TOKEN="ghp_xxx"      # 需要 repo 权限
+powershell -ExecutionPolicy Bypass -File build\release.ps1 -Version 4.5
+```
+
+编译三件套 + 生成 SHA256SUMS.txt + 建/更新 Release 并在 Release 里挂上文件，全程走 api.github.com，适合访问不了 github.com 网页但有 token 的情况。
 ## 目录结构
 
 ```
