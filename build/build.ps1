@@ -1,0 +1,57 @@
+# 极速 GitHub 一键打包脚本
+# 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1
+# 产物：dist\极速GitHub-<ver>-portable.exe / -portable.zip / -setup.exe
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
+$ver  = '4.4'
+$csc  = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
+$dist = Join-Path $root 'dist'
+New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+$refs = @('/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
+          '/r:System.Web.Services.dll','/r:System.Web.Extensions.dll','/r:System.Xml.dll','/r:Microsoft.CSharp.dll')
+$src  = @('Api.cs','Engine.cs','Extra.cs','Ui.cs','Cli.cs') | ForEach-Object { Join-Path $root "src\$_" }
+
+# ---------- 1. 免安装版（单文件） ----------
+$portable = Join-Path $dist "极速GitHub-$ver-portable.exe"
+& $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$portable" `
+    "/win32icon:$(Join-Path $root 'res\app.ico')" "/win32manifest:$(Join-Path $root 'res\app.manifest')" `
+    @refs $src
+if ($LASTEXITCODE -ne 0) { throw 'portable build failed' }
+
+# ---------- 2. 免安装版压缩包（exe + 通道表 + 说明） ----------
+$zipDir = Join-Path $dist 'zip'
+Remove-Item $zipDir -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $zipDir | Out-Null
+Copy-Item $portable (Join-Path $zipDir '极速GitHub.exe')
+Copy-Item (Join-Path $root 'res\mirrors.txt') $zipDir
+Copy-Item (Join-Path $root 'docs\使用说明.txt') $zipDir
+$zip = Join-Path $dist "极速GitHub-$ver-portable.zip"
+Remove-Item $zip -Force -ErrorAction SilentlyContinue
+Compress-Archive -Path (Join-Path $zipDir '*') -DestinationPath $zip -Force
+
+# ---------- 3. 安装版（内嵌上面三个文件的自解压安装程序） ----------
+Add-Type -AssemblyName System.Drawing
+$stage = Join-Path $dist 'stage'
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $stage | Out-Null
+Copy-Item $portable (Join-Path $stage '极速GitHub.exe')
+Copy-Item (Join-Path $root 'res\mirrors.txt') $stage
+Copy-Item (Join-Path $root 'docs\使用说明.txt') $stage
+$setupIco = Join-Path $dist 'setup.ico'
+Copy-Item (Join-Path $root 'res\app.ico') $setupIco -Force
+
+$setup = Join-Path $dist "极速GitHub-$ver-setup.exe"
+& $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$setup" `
+    "/win32icon:$setupIco" `
+    "/resource:$(Join-Path $stage '极速GitHub.exe'),app/极速GitHub.exe" `
+    "/resource:$(Join-Path $stage 'mirrors.txt'),app/mirrors.txt" `
+    "/resource:$(Join-Path $stage '使用说明.txt'),app/使用说明.txt" `
+    @refs (Join-Path $root 'build\installer.cs')
+if ($LASTEXITCODE -ne 0) { throw 'setup build failed' }
+
+Remove-Item $zipDir,$stage,$setupIco -Recurse -Force -ErrorAction SilentlyContinue
+
+Get-ChildItem $dist | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
+Write-Host "OK -> $dist" -ForegroundColor Green
