@@ -1,9 +1,10 @@
 # 极速 GitHub 一键打包脚本
-# 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1
-# 产物：dist\极速GitHub-<ver>-portable.exe / -portable.zip / -setup.exe
+# 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-Version 4.4]
+# 产物：dist\FastGitHub-<ver>-portable.exe / -portable.zip / -setup.exe
+param([string]$Version = '4.4')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
-$ver  = '4.4'
+$ver  = $Version.TrimStart('v','V')
 $csc  = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
 $dist = Join-Path $root 'dist'
@@ -43,15 +44,20 @@ $setupIco = Join-Path $dist 'setup.ico'
 Copy-Item (Join-Path $root 'res\app.ico') $setupIco -Force
 
 $setup = Join-Path $dist "FastGitHub-$ver-setup.exe"
+# 用临时副本替换安装器里的版本号，源码本身不写死版本
+$instSrc = Join-Path $dist 'installer.tmp.cs'
+(Get-Content (Join-Path $root 'build\installer.cs') -Raw -Encoding UTF8) `
+    -replace 'public const string Version = "[^"]*";', ('public const string Version = "' + $ver + '";') |
+    Set-Content $instSrc -Encoding UTF8
 & $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$setup" `
     "/win32icon:$setupIco" `
     "/resource:$(Join-Path $stage '极速GitHub.exe'),app/极速GitHub.exe" `
     "/resource:$(Join-Path $stage 'mirrors.txt'),app/mirrors.txt" `
     "/resource:$(Join-Path $stage '使用说明.txt'),app/使用说明.txt" `
-    @refs (Join-Path $root 'build\installer.cs')
+    @refs $instSrc
 if ($LASTEXITCODE -ne 0) { throw 'setup build failed' }
 
-Remove-Item $zipDir,$stage,$setupIco -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $zipDir,$stage,$setupIco,$instSrc -Recurse -Force -ErrorAction SilentlyContinue
 
 Get-ChildItem $dist | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
 Write-Host "OK -> $dist" -ForegroundColor Green
