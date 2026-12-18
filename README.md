@@ -35,6 +35,17 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1
 ```
 
 产物在 `dist\`：免安装 exe、免安装 zip、安装版 setup。脚本用系统自带的 `csc.exe` 编译，不需要 Visual Studio。
+版本号用参数指定，会同时决定产物文件名和安装器里显示的版本：`build\build.ps1 -Version 4.5`。
+
+### 自动发布（GitHub Actions）
+
+推一个 tag 就会自动编译三个版本、生成 `SHA256SUMS.txt`、发到 Release：
+
+```bash
+git tag v4.5 && git push origin v4.5
+```
+
+流程写在 `.github/workflows/build-release.yml`。也可以在 Actions 页面手动 Run workflow，那样只出构建产物，不进 Release。
 
 手动编译单文件版：
 
