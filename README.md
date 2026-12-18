@@ -18,9 +18,9 @@ Windows 单文件绿色版 GitHub 工具：**仓库搜索 / 中文翻译 / 多�
 
 | 版本 | 文件 | 适合谁 |
 |---|---|---|
-| 免安装版（单文件） | `极速GitHub-4.4-portable.exe` | 只想双击试一下，配置存在 exe 同目录，整个文件夹拷走就能换机器 |
-| 免安装版（压缩包） | `极速GitHub-4.4-portable.zip` | 想连通道表 `mirrors.txt` 和说明书一起带走 |
-| 安装版 | `极速GitHub-4.4-setup.exe` | 想装进「应用和功能」、有桌面和开始菜单快捷方式、能像普通软件一样卸载 |
+| 免安装版（单文件） | `FastGitHub-4.4-portable.exe` | 只想双击试一下，配置存在 exe 同目录，整个文件夹拷走就能换机器 |
+| 免安装版（压缩包） | `FastGitHub-4.4-portable.zip` | 想连通道表 `mirrors.txt` 和说明书一起带走 |
+| 安装版 | `FastGitHub-4.4-setup.exe` | 想装进「应用和功能」、有桌面和开始菜单快捷方式、能像普通软件一样卸载 |
 
 安装版装到 `%LOCALAPPDATA%\Programs\FastGitHub`，**不写 Program Files，不需要管理员权限**；
 卸载走「设置 → 应用 → 极速 GitHub」，或运行安装目录里的 `卸载.exe`。
