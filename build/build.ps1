@@ -14,7 +14,7 @@ $refs = @('/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:Syste
 $src  = @('Api.cs','Engine.cs','Extra.cs','Ui.cs','Cli.cs') | ForEach-Object { Join-Path $root "src\$_" }
 
 # ---------- 1. 免安装版（单文件） ----------
-$portable = Join-Path $dist "极速GitHub-$ver-portable.exe"
+$portable = Join-Path $dist "FastGitHub-$ver-portable.exe"
 & $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$portable" `
     "/win32icon:$(Join-Path $root 'res\app.ico')" "/win32manifest:$(Join-Path $root 'res\app.manifest')" `
     @refs $src
@@ -27,7 +27,7 @@ New-Item -ItemType Directory -Force -Path $zipDir | Out-Null
 Copy-Item $portable (Join-Path $zipDir '极速GitHub.exe')
 Copy-Item (Join-Path $root 'res\mirrors.txt') $zipDir
 Copy-Item (Join-Path $root 'docs\使用说明.txt') $zipDir
-$zip = Join-Path $dist "极速GitHub-$ver-portable.zip"
+$zip = Join-Path $dist "FastGitHub-$ver-portable.zip"
 Remove-Item $zip -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $zipDir '*') -DestinationPath $zip -Force
 
@@ -42,7 +42,7 @@ Copy-Item (Join-Path $root 'docs\使用说明.txt') $stage
 $setupIco = Join-Path $dist 'setup.ico'
 Copy-Item (Join-Path $root 'res\app.ico') $setupIco -Force
 
-$setup = Join-Path $dist "极速GitHub-$ver-setup.exe"
+$setup = Join-Path $dist "FastGitHub-$ver-setup.exe"
 & $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$setup" `
     "/win32icon:$setupIco" `
     "/resource:$(Join-Path $stage '极速GitHub.exe'),app/极速GitHub.exe" `
