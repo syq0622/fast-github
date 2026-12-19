@@ -1,7 +1,15 @@
 # 极速 GitHub（FastGitHub）
 
-Windows 单文件绿色版 GitHub 工具：**仓库搜索 / 中文翻译 / 多通道加速下载**。
+![version](https://img.shields.io/github/v/release/syq0622/fast-github?label=version&color=00b3a4)
+![downloads](https://img.shields.io/github/downloads/syq0622/fast-github/total?label=downloads&color=00b3a4)
+![stars](https://img.shields.io/github/stars/syq0622/fast-github?color=00b3a4)
+![license](https://img.shields.io/github/license/syq0622/fast-github?color=00b3a4)
+![windows](https://img.shields.io/badge/Windows-7%2B-0078d6)
+
+Windows 单文件绿色版 GitHub 工具：**仓库搜索 / 中文翻译 / 多通道加速下载 / 排行榜**。
 一个 exe，不装依赖、不写系统目录，双击即用。
+
+> 手机端在同项目的 [syq0622/fast-github-android](https://github.com/syq0622/fast-github-android)（Kotlin + Compose，功能清单一致，交互按手机重做）。
 
 ![界面预览](docs/screenshots/界面预览.png)
 
