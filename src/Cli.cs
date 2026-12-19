@@ -57,7 +57,7 @@ namespace FastGet
                     for (int i = 0; i < list.Count; i++)
                     {
                         GhApi.Asset a = list[i];
-                        W("  " + a.Name + "   " + (a.Size > 0 ? (a.Size / 1048576.0).ToString("0.0") + " MB" : "(大小未知)") + "   " + a.Url);
+                        W("  " + a.Name + "   " + (a.Size > 0 ? (a.Size / 1048576.0).ToString("0.0") + " MB" : "(大小未知)") + (a.Downloads > 0 ? "   已下载 " + Safe.ShortNum(a.Downloads) + " 次" : "") + "   " + a.Url);
                     }
                 }
                 catch (Exception ex)

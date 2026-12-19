@@ -617,6 +617,7 @@ namespace FastGet
             public long Size;
             public string Url;
             public string Digest = "";   // sha256:xxx（GitHub 2025 起提供，老资产为空）
+            public long Downloads;       // 该文件被下载次数（GitHub 统计）
         }
 
         public class Release
@@ -626,6 +627,11 @@ namespace FastGet
             public string Published = "";
             public bool Prerelease;
             public List<Asset> Assets = new List<Asset>();
+
+            public long Downloads
+            {
+                get { long s = 0; for (int i = 0; i < Assets.Count; i++) s += Assets[i].Downloads; return s; }
+            }
         }
 
         public static bool TryParseRepo(string url, out string owner, out string repo, out string tag)
@@ -823,6 +829,11 @@ namespace FastGet
                         {
                             long sz;
                             if (long.TryParse(sizes[sizes.Count - 1].Groups[1].Value, out sz)) a.Size = sz;
+                        }                        MatchCollection dls = Regex.Matches(seg, "\"download_count\"\\s*:\\s*(\\d+)");
+                        if (dls.Count > 0)
+                        {
+                            long dc;
+                            if (long.TryParse(dls[dls.Count - 1].Groups[1].Value, out dc)) a.Downloads = dc;
                         }
                         // digest 在同一条资产的 browser_download_url 之前（可能为 null）：
                         // 只取"上一个 url 之后、本 url 之前"的那一个，避免误配到相邻资产
@@ -1005,6 +1016,12 @@ namespace FastGet
                             {
                                 long sz;
                                 if (long.TryParse(sizes[sizes.Count - 1].Groups[1].Value, out sz)) a.Size = sz;
+                            }
+                            MatchCollection dls = Regex.Matches(seg, "\"download_count\"\\s*:\\s*(\\d+)");
+                            if (dls.Count > 0)
+                            {
+                                long dc;
+                                if (long.TryParse(dls[dls.Count - 1].Groups[1].Value, out dc)) a.Downloads = dc;
                             }
                             // digest 在本条 url 之前，取最近的、且在上一个 url 之后的那一个
                             int lastU = seg.LastIndexOf("\"browser_download_url\"");

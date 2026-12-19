@@ -1130,9 +1130,19 @@ namespace FastGet
             }
         }
 
+        public long DlTotal;
+        public void SetDownloads(long n)
+        {
+            DlTotal = n;
+            if (Cur == null || n <= 0) return;
+            string tail = "    ↓ " + Safe.ShortNum(n) + " 次下载";
+            if (Stats.Text.IndexOf("次下载", StringComparison.Ordinal) < 0) Stats.Text = Stats.Text + tail;
+        }
+
         public void Clear()
         {
             Cur = null;
+            DlTotal = 0;
             NameLbl.Text = "还没有选中仓库";
             NameLbl.ForeColor = T.Dim;
             Owner.Text = "";
@@ -1404,6 +1414,7 @@ namespace FastGet
         InputBox inUrl = new InputBox();
         FlatBtn btnPaste = new FlatBtn();
         FlatBtn btnParse = new FlatBtn();
+        Label lblDl = new Label();
         Label lblVer = new Label();
         Sel cboVer = new Sel();
         Label lblPlat = new Label();
@@ -1943,7 +1954,7 @@ namespace FastGet
             cboLang.SelectedIndex = 0;
             Put(cboLang, p, 546, 2, 160, 28);
 
-            cboSince.AddItems(new string[] { "今日", "本周", "本月" });
+            cboSince.AddItems(new string[] { "今日", "本周", "本月", "新晋", "刚更新" });
             cboSince.SelectedIndex = 1;
             Put(cboSince, p, 716, 2, 108, 28);
 
@@ -2044,6 +2055,7 @@ namespace FastGet
             lvFiles.Columns.Add("架构", S(80));
             lvFiles.Columns.Add("大小", S(110));
             lvFiles.Columns.Add("发布日期", S(124));
+            lvFiles.Columns.Add("下载量", S(96));
             lvFiles.Columns.Add("说明", S(170));
             Put(lvFiles, c2, 16, 78, 1428, 100);
 
@@ -2051,6 +2063,10 @@ namespace FastGet
             tip2.Text = "双击文件直接开始下载；平台和架构按文件名自动识别";
             tip2.ForeColor = T.Dim2;
             Put(tip2, c2, 16, 182, 900, 16, Fs.Small);
+
+            lblDl.ForeColor = T.Accent2;
+            lblDl.TextAlign = ContentAlignment.MiddleRight;
+            Put(lblDl, c2, 940, 182, 500, 16, Fs.Small);
 
             Card c3 = new Card();
             c3.Title = "③ 保存位置";
@@ -3082,7 +3098,15 @@ namespace FastGet
         void DoTrend()
         {
             string lang = cboLang.SelectedIndex <= 0 ? "" : cboLang.Cur;
-            string since = cboSince.SelectedIndex == 0 ? "daily" : (cboSince.SelectedIndex == 2 ? "monthly" : "weekly");
+            string since = "weekly";
+            switch (cboSince.SelectedIndex)
+            {
+                case 0: since = "daily"; break;
+                case 2: since = "monthly"; break;
+                case 3: since = "new"; break;
+                case 4: since = "pushed"; break;
+                default: since = "weekly"; break;
+            }
             lblTrendInfo.Text = "正在拉取热门榜…";
             SetStatus("正在拉取" + cboSince.Cur + "热门…");
 
@@ -3109,10 +3133,36 @@ namespace FastGet
             });
         }
 
+        static readonly Dictionary<string, long> DlCache = new Dictionary<string, long>();
+
+        void LoadDownloads(DetailPanel d, Repo r)
+        {
+            string full = r.Full;
+            long cached;
+            lock (DlCache) { if (DlCache.TryGetValue(full, out cached)) { d.SetDownloads(cached); return; } }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                long total = 0;
+                try
+                {
+                    string err;
+                    List<GhApi.Release> rel = Gh.GetReleases(r.Owner, r.Name, "", out err);
+                    if (rel != null) for (int i = 0; i < rel.Count; i++) total += rel[i].Downloads;
+                }
+                catch { }
+                lock (DlCache) { DlCache[full] = total; }
+                BeginInvoke((Action)delegate
+                {
+                    if (d.Cur != null && d.Cur.Full == full) d.SetDownloads(total);
+                });
+            });
+        }
+
         void ShowDetail(DetailPanel d, Repo r)
         {
             d.ShowRepo(r);
             if (r == null) return;
+            LoadDownloads(d, r);
             if (r.Stars == 0 && r.Desc.Length == 0 && r.DescZh.Length == 0)
             {
                 string full = r.Full;
@@ -3634,10 +3684,14 @@ namespace FastGet
             });
         }
 
+
         void FillFiles()
         {
             lvFiles.Items.Clear();
-            if (releases.Count == 0) return;
+            if (releases.Count == 0) { lblDl.Text = ""; return; }
+            long total = 0;
+            for (int i = 0; i < releases.Count; i++) total += releases[i].Downloads;
+            lblDl.Text = total > 0 ? "全部 " + releases.Count + " 个版本累计下载 " + Safe.ShortNum(total) + " 次" : "";
             int idx = cboVer.SelectedIndex;
             if (idx < 0 || idx >= releases.Count) idx = 0;
             List<GhApi.Asset> list = releases[idx].Assets;
@@ -3688,6 +3742,7 @@ namespace FastGet
             else if (n.EndsWith(".dmg")) note = "mac 磁盘映像";
             else if (n.EndsWith(".zip")) note = "压缩包";
             else if (n.EndsWith(".tar.gz")) note = "压缩包";
+            it.SubItems.Add(a.Downloads > 0 ? Safe.ShortNum(a.Downloads) + " 次" : "—");
             it.SubItems.Add(note);
             it.Tag = a;
             lvFiles.Items.Add(it);

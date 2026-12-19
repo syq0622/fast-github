@@ -330,15 +330,16 @@ namespace FastGet
         public static List<Repo> Trending(string lang, string since, out string err)
         {
             err = null;
+            bool webMode = since == "daily" || since == "weekly" || since == "monthly" || string.IsNullOrEmpty(since);
             string path = "https://github.com/trending";
             string sub = "";
             if (!string.IsNullOrEmpty(lang) && lang != "全部语言") sub += "/" + Uri.EscapeDataString(lang.ToLowerInvariant().Replace(" ", "-"));
-            if (!string.IsNullOrEmpty(since)) sub += "?since=" + since;
+            if (webMode && !string.IsNullOrEmpty(since)) sub += "?since=" + since;
             string url = path + sub;
 
             // 依次尝试：直连 → 香港中转 → 公共中转（每步都短超时，避免卡住界面）
             string[] tries = new string[] { url, "https://hk.gh-proxy.com/" + url, "https://gh-proxy.com/" + url };
-            for (int i = 0; i < tries.Length; i++)
+            for (int i = 0; webMode && i < tries.Length; i++)
             {
                 try
                 {
@@ -352,11 +353,28 @@ namespace FastGet
                 catch (Exception ex) { err = TranslateErr(Hx.StatusOf(ex)); }
             }
 
-            // 兜底：用搜索接口按“最近活跃 + 高星”近似，日期按当前时间算
-            DateTime from = DateTime.UtcNow.AddDays(since == "monthly" ? -30 : (since == "weekly" ? -7 : -1));
-            string q = "stars:>50 pushed:>" + from.ToString("yyyy-MM-dd");
+            // 网页口径拿不到（或选的是「新晋 / 刚更新」）时走搜索接口
+            string q, sort;
+            if (since == "new")
+            {
+                // 新晋：近 30 天新建、星标已经过 50
+                q = "stars:>50 created:>" + DateTime.UtcNow.AddDays(-30).ToString("yyyy-MM-dd");
+                sort = "stars";
+            }
+            else if (since == "pushed")
+            {
+                // 刚更新：近 7 天有推送的高星仓库，按最近推送排
+                q = "stars:>100 pushed:>" + DateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd");
+                sort = "updated";
+            }
+            else
+            {
+                DateTime from = DateTime.UtcNow.AddDays(since == "monthly" ? -30 : (since == "weekly" ? -7 : -1));
+                q = "stars:>50 pushed:>" + from.ToString("yyyy-MM-dd");
+                sort = "stars";
+            }
             if (!string.IsNullOrEmpty(lang) && lang != "全部语言") q += " language:" + lang;
-            List<Repo> fb = Search(q, "stars", 25, out err);
+            List<Repo> fb = Search(q, sort, 25, out err);
             if (fb.Count > 0) return fb;
             return new List<Repo>();
         }

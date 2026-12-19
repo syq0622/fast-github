@@ -8,6 +8,14 @@ namespace FastGet
     // 纯本地匹配，不上传任何数据；界面只报"已过滤 N 条"，不回显命中的词。
     static class Safe
     {
+        // 22456 -> 2.2 万，方便在窄列表里显示下载量
+        public static string ShortNum(long n)
+        {
+            if (n >= 100000000) return (n / 100000000.0).ToString("0.#") + " 亿";
+            if (n >= 10000) return (n / 10000.0).ToString("0.#") + " 万";
+            return n.ToString();
+        }
+
         // 用 | 分隔；匹配前统一归一化（转小写、去掉空格与符号）
         const string Builtin =
             "反党|反共|反华|反政府|颠覆国家|颠覆政权|分裂国家|煽动颠覆|颜色革命|" +

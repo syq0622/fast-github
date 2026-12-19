@@ -8,7 +8,7 @@ namespace FastGet
     // 所以打包出来的 exe 显示的是构建时传入的 -Version；没有走脚本的本地编译则回落到 Fallback。
     static class AppInfo
     {
-        public const string Fallback = "4.7.1";
+        public const string Fallback = "4.7.2";
 
         public static readonly string Version = Detect();
 

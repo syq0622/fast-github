@@ -1,7 +1,7 @@
 # 极速 GitHub 一键打包脚本
 # 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-Version 4.5]
 # 产物：dist\FastGitHub-<ver>-portable.exe / -portable.zip / -setup.exe
-param([string]$Version = '4.7.1')
+param([string]$Version = '4.7.2')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
 $ver  = $Version.TrimStart('v','V')
