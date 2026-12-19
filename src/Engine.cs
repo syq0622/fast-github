@@ -18,12 +18,17 @@ namespace FastGet
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
         [STAThread]
         static void Main(string[] args)
         {
             // 先声明 DPI 感知：否则 125%/150% 缩放下窗口尺寸会被系统二次放大，
             // 结果窗口比屏幕还高，设置页最下面的卡片和按钮跑到屏幕外面点不到，字还发虚。
             try { SetProcessDPIAware(); } catch { }
+            // 让任务栏按自己的 AppUserModelID 归组，否则任务栏会拿系统默认图标来显示
+            try { SetCurrentProcessExplicitAppUserModelID("FastGitHub.Desktop"); } catch { }
             NetSetup.Apply();
             if (args.Length > 0 && (args[0] == "--test" || args[0] == "--cli"))
             {

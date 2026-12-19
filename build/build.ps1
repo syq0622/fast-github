@@ -1,7 +1,7 @@
 # 极速 GitHub 一键打包脚本
 # 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-Version 4.5]
 # 产物：dist\FastGitHub-<ver>-portable.exe / -portable.zip / -setup.exe
-param([string]$Version = '4.7')
+param([string]$Version = '4.7.1')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
 $ver  = $Version.TrimStart('v','V')
@@ -29,6 +29,7 @@ $src = $src + $verSrc
 $portable = Join-Path $dist "FastGitHub-$ver-portable.exe"
 & $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$portable" `
     "/win32icon:$(Join-Path $root 'res\app.ico')" "/win32manifest:$(Join-Path $root 'res\app.manifest')" `
+    "/resource:$(Join-Path $root 'res\app.ico'),FastGitHub.app.ico" `
     @refs $src
 if ($LASTEXITCODE -ne 0) { throw 'portable build failed' }
 

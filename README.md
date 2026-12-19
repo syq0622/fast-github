@@ -12,15 +12,28 @@ Windows 单文件绿色版 GitHub 工具：**仓库搜索 / 中文翻译 / 多�
 - **下载**：粘 GitHub 或 releases 地址自动解析版本与文件，多线程分片 + 分片级断点续传（已下完的分片重启不重下）；一条通道慢就自动换，下载完比对官方 SHA256
 - **翻译**：DeepL / 百度 / 免费引擎四选一 + 自动降级，列表和详情都能译，译文本地缓存不重复扣额度
 - **同步**：登录 GitHub 后把收藏、下载记录、浏览记录、搜索记录写进你自己的私有 Gist，换电脑一键恢复
-- **帮你做决定**：详情卡「发版」看每个版本的体积变化，「平替」按同语言 + 同星标量级找替代品；搜索页「按用途找」用一句人话拼成查询（批量改文件名、压缩图片…）\n- **顺手**：下载队列、内置解压、全局限速、托盘 + 全局热键 `Ctrl+Alt+G`、剪贴板监听、单实例链接转发、通道一键诊断、检查全部更新、深/浅/跟随系统主题、强调色、字号档位
+- **帮你做决定**：详情卡「发版」看每个版本的体积变化，「平替」按同语言 + 同星标量级找替代品；搜索页「按用途找」用一句人话拼成查询（批量改文件名、压缩图片…）
+- **顺手**：下载队列、内置解压、全局限速、托盘 + 全局热键 `Ctrl+Alt+G`、剪贴板监听、单实例链接转发、通道一键诊断、检查全部更新、深/浅/跟随系统主题、强调色、字号档位
+
+## 界面截图
+
+| 排行榜 | 下载页 |
+|---|---|
+| ![排行榜](docs/screenshots/排行榜.png) | ![下载页](docs/screenshots/下载页.png) |
+| **我的** | **设置** |
+| ![我的](docs/screenshots/我的.png) | ![设置](docs/screenshots/设置页.png) |
+
+浅色主题：
+
+![浅色主题](docs/screenshots/浅色主题.png)
 
 ## 下载哪个版本
 
 | 版本 | 文件 | 适合谁 |
 |---|---|---|
-| 免安装版（单文件） | `FastGitHub-4.7-portable.exe` | 只想双击试一下，配置存在 exe 同目录，整个文件夹拷走就能换机器 |
-| 免安装版（压缩包） | `FastGitHub-4.7-portable.zip` | 想连通道表 `mirrors.txt` 和说明书一起带走 |
-| 安装版 | `FastGitHub-4.7-setup.exe` | 想装进「应用和功能」、有桌面和开始菜单快捷方式、能像普通软件一样卸载 |
+| 免安装版（单文件） | `FastGitHub-4.7.1-portable.exe` | 只想双击试一下，配置存在 exe 同目录，整个文件夹拷走就能换机器 |
+| 免安装版（压缩包） | `FastGitHub-4.7.1-portable.zip` | 想连通道表 `mirrors.txt` 和说明书一起带走 |
+| 安装版 | `FastGitHub-4.7.1-setup.exe` | 想装进「应用和功能」、有桌面和开始菜单快捷方式、能像普通软件一样卸载 |
 
 安装版装到 `%LOCALAPPDATA%\Programs\FastGitHub`，**不写 Program Files，不需要管理员权限**；
 卸载走「设置 → 应用 → 极速 GitHub」，或运行安装目录里的 `卸载.exe`。
@@ -35,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1
 ```
 
 产物在 `dist\`：免安装 exe、免安装 zip、安装版 setup。脚本用系统自带的 `csc.exe` 编译，不需要 Visual Studio。
-版本号用参数指定，会同时决定产物文件名和安装器里显示的版本：`build\build.ps1 -Version 4.7`。
+版本号用参数指定，会同时决定产物文件名和安装器里显示的版本：`build\build.ps1 -Version 4.7.1`。
 
 ### 自动发布（GitHub Actions）
 
@@ -54,7 +67,7 @@ csc /target:winexe /codepage:65001 /optimize+ /out:极速GitHub.exe ^
     /win32icon:res\app.ico /win32manifest:res\app.manifest ^
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
     /r:System.Web.Services.dll /r:System.Web.Extensions.dll ^
-    src\Engine.cs src\Api.cs src\Extra.cs src\Ui.cs src\Cli.cs src\Version.cs
+    src\Engine.cs src\Api.cs src\Extra.cs src\Ui.cs src\Cli.cs src\Health.cs src\Safe.cs src\Version.cs
 ```
 
 

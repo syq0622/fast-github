@@ -1784,11 +1784,41 @@ namespace FastGet
                 g.DrawLine(p, 0, S(76) + oy, r.Width, S(76) + oy);
         }
 
+        // 图标只有一个来源：exe 里嵌的图标资源（/win32icon）。
+        // 以前只认 exe 同目录的 app.ico，绿色单文件版没这个文件，
+        // 标题栏就空白、任务栏退回系统默认图标。
+        System.Drawing.Icon AppIcon()
+        {
+            // ExtractAssociatedIcon 拿到的是 shell 现算的 HICON，各 DPI 尺寸都对；
+            // 不用 new Icon(stream) 直接取，是因为 PNG 压缩的大图标条目在 GDI+ 下会画成噪点。
+            try
+            {
+                System.Drawing.Icon ic = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (ic != null) return ic;
+            }
+            catch { }
+            try
+            {
+                using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("FastGitHub.app.ico"))
+                {
+                    if (s != null) return new System.Drawing.Icon(s, 32, 32);
+                }
+            }
+            catch { }
+            try
+            {
+                string p = Path.Combine(ExeDir, "app.ico");
+                if (File.Exists(p)) return new System.Drawing.Icon(p, 32, 32);
+            }
+            catch { }
+            return SystemIcons.Application;
+        }
+
         // ==================== 界面搭建 ====================
         void BuildUi()
         {
             Text = "极速 GitHub  ·  搜索 / 排行 / 加速下载";
-            try { Icon = new Icon(Path.Combine(ExeDir, "app.ico")); } catch { }
+            Icon = AppIcon();
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(S(1500), S(820));
             MinimumSize = new Size(640, 480);
@@ -1801,8 +1831,9 @@ namespace FastGet
 
             try
             {
-                using (Icon ic = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
-                    logo.Image = ic.ToBitmap();
+                using (System.Drawing.Icon ai = AppIcon())
+                using (System.Drawing.Icon sized = new System.Drawing.Icon(ai, 40, 40))
+                    logo.Image = sized.ToBitmap();
                 logo.SizeMode = PictureBoxSizeMode.Zoom;
                 logo.BackColor = T.Bg;
             }
@@ -4283,7 +4314,7 @@ namespace FastGet
             try
             {
                 tray = new NotifyIcon();
-                try { tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+                try { tray.Icon = AppIcon(); } catch { }
                 if (tray.Icon == null) tray.Icon = SystemIcons.Application;
                 tray.Text = "极速 GitHub";
                 ContextMenuStrip m = new ContextMenuStrip();
