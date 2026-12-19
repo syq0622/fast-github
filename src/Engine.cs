@@ -51,7 +51,20 @@ namespace FastGet
                 return;
             }
             try { Application.Run(new MainForm(firstUrl)); }
-            catch (Exception ex) { Trace.Write("崩溃: " + ex.ToString()); throw; }
+            catch (Exception ex)
+            {
+                Trace.Write("崩溃: " + ex.ToString());
+                // 别只留一个 startup.log，给用户一条能复述的信息
+                try
+                {
+                    MessageBox.Show(
+                        "程序遇到错误，已记录到 startup.log。\r\n\r\n" + ex.Message
+                        + "\r\n\r\n日志：" + System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "startup.log"),
+                        "极速 GitHub", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch { }
+                Environment.ExitCode = 1;
+            }
             finally { GC.KeepAlive(once); }
         }
     }
@@ -450,8 +463,16 @@ namespace FastGet
                 lock (segLock)
                 {
                     s.Taken = false;
-                    if (ok) { s.Done = true; s.Written = s.Length; AppendState(s); }
-                    else if (!Stop) { s.Fails++; Interlocked.Increment(ref failedSegs); }
+                    if (ok)
+                    {
+                        s.Done = true;
+                        s.Written = s.Length;
+                        AppendState(s);
+                        // 之前重试过的分片这次成功了，要把失败计数还回去。
+                        // 否则“先失败两次、第三次成功”的分片下完了，整包仍会被误判为失败。
+                        if (s.Fails > 0) { failedSegs -= s.Fails; s.Fails = 0; }
+                    }
+                    else if (!Stop) { s.Fails++; failedSegs++; }
                 }
             }
         }
@@ -616,7 +637,56 @@ namespace FastGet
         }
 
         // 只取最新版本的 tag（检查更新用，不解析资产，省流量）
+        // 取最新 tag：先走 API，被限流（403）再退回 releases.atom（不占配额）
         public static string LatestTag(string owner, string repo, string proxy, out string err)
+        {
+            string apiErr;
+            string tag = LatestTagApi(owner, repo, proxy, out apiErr);
+            if (tag != null) { err = null; return tag; }
+
+            string atomErr;
+            tag = LatestTagAtom(owner, repo, proxy, out atomErr);
+            if (tag != null) { err = null; return tag; }
+
+            err = "接口失败（" + apiErr + "）；atom 也失败（" + atomErr + "）";
+            return null;
+        }
+
+        static string LatestTagAtom(string owner, string repo, string proxy, out string err)
+        {
+            err = null;
+            string url = "https://github.com/" + owner + "/" + repo + "/releases.atom";
+            HttpWebRequest req = null;
+            try
+            {
+                req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FastGitHub/" + AppInfo.Version;
+                req.Accept = "application/atom+xml,text/xml;q=0.9,*/*;q=0.8";
+                req.Timeout = 20000;
+                req.ReadWriteTimeout = 20000;
+                req.Proxy = NetSetup.Make(proxy);
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string xml = sr.ReadToEnd();
+                    Match m = Regex.Match(xml, "<entry>.*?/releases/tag/([^\"<]+)", RegexOptions.Singleline);
+                    if (!m.Success) { err = "atom 里没有版本记录"; return null; }
+                    string tag = m.Groups[1].Value.Trim();
+                    try { tag = Uri.UnescapeDataString(tag); } catch { }
+                    return tag.Length > 0 ? tag : null;
+                }
+            }
+            catch (WebException we)
+            {
+                HttpWebResponse hr = we.Response as HttpWebResponse;
+                err = hr != null ? ("HTTP " + (int)hr.StatusCode) : we.Message;
+                return null;
+            }
+            catch (Exception ex) { err = ex.Message; return null; }
+            finally { try { if (req != null) req.Abort(); } catch { } }
+        }
+
+        static string LatestTagApi(string owner, string repo, string proxy, out string err)
         {
             err = null;
             string api = "https://api.github.com/repos/" + owner + "/" + repo + "/releases/latest";

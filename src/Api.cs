@@ -64,9 +64,9 @@ namespace FastGet
             req.Proxy = NetSetup.Make("");
             if (!string.IsNullOrEmpty(authHeader)) req.Headers["Authorization"] = authHeader;
             req.ContentLength = data.Length;
-            using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
             try
             {
+                using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                 using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
@@ -95,9 +95,9 @@ namespace FastGet
             req.ReadWriteTimeout = timeoutMs;
             req.Proxy = proxy;
             req.ContentLength = data.Length;
-            using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
             try
             {
+                using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                 using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
@@ -129,9 +129,9 @@ namespace FastGet
             req.Proxy = NetSetup.Make("");
             if (!string.IsNullOrEmpty(token)) req.Headers["Authorization"] = "Bearer " + token;
             req.ContentLength = data.Length;
-            using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
             try
             {
+                using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                 using (StreamReader sr = new StreamReader(s, Encoding.UTF8))
@@ -192,7 +192,6 @@ namespace FastGet
     {
         public static string Token = "";
         static readonly JavaScriptSerializer Js = new JavaScriptSerializer();
-        static readonly Dictionary<string, string> ConnStrings = new Dictionary<string, string>();
 
         static Dictionary<string, object> AsDict(object o) { return o as Dictionary<string, object>; }
 
@@ -273,14 +272,11 @@ namespace FastGet
                         Dictionary<string, object> d = AsDict(it);
                         if (d != null) list.Add(FromJson(d));
                     }
-                    ConnStrings[query] = root.ContainsKey("total_count") ? root["total_count"].ToString() : "";
                 }
                 return list;
             }
             catch (Exception ex) { err = TranslateErr(Hx.StatusOf(ex)); return new List<Repo>(); }
         }
-
-        public static string LastTotal = "";
 
         public static Repo Get(string owner, string name, out string err)
         {
@@ -817,43 +813,48 @@ namespace FastGet
             catch { return ""; }
         }
 
-        static string Esc(string s)
+        const string Marker = "极速 GitHub 收藏与记录";
+        static readonly JavaScriptSerializer Js = new JavaScriptSerializer();
+        static readonly string[] SyncedFiles = new string[] { "favorites.txt", "installed.txt", "history.txt" };
+
+        static Dictionary<string, object> Obj(object o) { return o as Dictionary<string, object>; }
+
+        static string Str(Dictionary<string, object> d, string k)
         {
-            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n").Replace("\t", "\\t");
+            object v;
+            if (d == null || !d.TryGetValue(k, out v) || v == null) return "";
+            return v.ToString();
         }
 
-        static string Unj(string s)
+        // gist 的 JSON → { 文件名: 内容 }；交给 JavaScriptSerializer，别再手写转义和正则
+        static Dictionary<string, string> FilesOf(string gistJson)
         {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < s.Length; i++)
+            Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
             {
-                if (s[i] == '\\' && i + 1 < s.Length)
+                Dictionary<string, object> root = Obj(Js.DeserializeObject(gistJson));
+                Dictionary<string, object> files = Obj(root != null && root.ContainsKey("files") ? root["files"] : null);
+                if (files == null) return map;
+                foreach (KeyValuePair<string, object> kv in files)
                 {
-                    char c = s[i + 1];
-                    if (c == 'n') { sb.Append('\n'); i++; continue; }
-                    if (c == 't') { sb.Append('\t'); i++; continue; }
-                    if (c == 'r') { i++; continue; }
-                    if (c == '"') { sb.Append('"'); i++; continue; }
-                    if (c == '\\') { sb.Append('\\'); i++; continue; }
-                    if (c == 'u' && i + 5 < s.Length)
-                    {
-                        try { sb.Append((char)Convert.ToInt32(s.Substring(i + 2, 4), 16)); i += 5; continue; } catch { }
-                    }
+                    string content = Str(Obj(kv.Value), "content");
+                    if (content.Length > 0) map[kv.Key] = content;
                 }
-                sb.Append(s[i]);
             }
-            return sb.ToString();
+            catch { }
+            return map;
         }
 
         static string Body()
         {
-            StringBuilder sb = new StringBuilder();
-            sb.Append("{\"description\":\"极速 GitHub 收藏与记录（自动同步）\",\"public\":false,\"files\":{");
-            sb.Append("\"favorites.txt\":{\"content\":\"" + Esc(ReadOr("favorites.txt")) + "\"},");
-            sb.Append("\"installed.txt\":{\"content\":\"" + Esc(ReadOr("installed.txt")) + "\"},");
-            sb.Append("\"history.txt\":{\"content\":\"" + Esc(ReadOr("history.txt")) + "\"}");
-            sb.Append("}}");
-            return sb.ToString();
+            Dictionary<string, object> files = new Dictionary<string, object>();
+            for (int i = 0; i < SyncedFiles.Length; i++)
+                files[SyncedFiles[i]] = new Dictionary<string, object> { { "content", ReadOr(SyncedFiles[i]) } };
+            Dictionary<string, object> root = new Dictionary<string, object>();
+            root["description"] = Marker + "（自动同步）";
+            root["public"] = false;
+            root["files"] = files;
+            return Js.Serialize(root);
         }
 
         // 上传（没有 Gist 就新建，有就覆盖）
@@ -864,17 +865,16 @@ namespace FastGet
             try
             {
                 string body = Body();
-                string json;
-                if (GistId.Length > 0)
-                    json = Hx.PostJson("https://api.github.com/gists/" + GistId, Token, body, "PATCH", 25000);
-                else
-                {
-                    json = Hx.PostJson("https://api.github.com/gists", Token, body, "POST", 25000);
-                    Match m = Regex.Match(json, "\"id\"\\s*:\\s*\"([0-9a-f]+)\"");
-                    if (m.Success) GistId = m.Groups[1].Value;
-                }
-                Match u = Regex.Match(json, "\"html_url\"\\s*:\\s*\"(https://gist[^\"]+)\"");
-                if (u.Success) GistUrl = u.Groups[1].Value;
+                string json = GistId.Length > 0
+                    ? Hx.PostJson("https://api.github.com/gists/" + GistId, Token, body, "PATCH", 25000)
+                    : Hx.PostJson("https://api.github.com/gists", Token, body, "POST", 25000);
+
+                Dictionary<string, object> root = Obj(Js.DeserializeObject(json));
+                string id = Str(root, "id");
+                if (id.Length > 0) GistId = id;
+                string url = Str(root, "html_url");
+                if (url.Length > 0) GistUrl = url;
+                if (GistId.Length == 0) { err = "同步失败：返回里没有 Gist 标识"; return null; }
                 return GistUrl.Length > 0 ? GistUrl : "已同步";
             }
             catch (Exception ex)
@@ -887,43 +887,97 @@ namespace FastGet
             }
         }
 
-        // 拉取（先找自己账号里那份）
+        // 拉取：先试本地记住的 GistId，失效就翻自己账号里的列表（最多 3 页）
         public static bool Pull(out string err)
         {
             err = null;
             if (!Signed) { err = "先登录 GitHub"; return false; }
             try
             {
-                string json;
-                if (GistId.Length == 0)
+                string json = null;
+                if (GistId.Length > 0)
                 {
-                    json = Hx.GetAuth("https://api.github.com/gists?per_page=100", "Bearer " + Token, 25000);
-                    int pos = json.IndexOf("极速 GitHub 收藏与记录");
-                    if (pos < 0) { err = "账号里还没有云端记录，先在另一台机器点「上传」"; return false; }
-                    int start = json.LastIndexOf("\"id\"", pos);
-                    Match g = Regex.Match(start >= 0 ? json.Substring(start, Math.Min(200, json.Length - start)) : "", "\"id\"\\s*:\\s*\"([0-9a-f]+)\"");
-                    if (!g.Success) { err = "没找到云端的 Gist"; return false; }
-                    GistId = g.Groups[1].Value;
+                    try { json = Hx.GetAuth("https://api.github.com/gists/" + GistId, "Bearer " + Token, 25000); }
+                    catch { json = null; }
                 }
-                json = Hx.GetAuth("https://api.github.com/gists/" + GistId, "Bearer " + Token, 25000);
-                Match u = Regex.Match(json, "\"html_url\"\\s*:\\s*\"(https://gist[^\"]+)\"");
-                if (u.Success) GistUrl = u.Groups[1].Value;
+
+                Dictionary<string, string> files = json == null ? null : FilesOf(json);
+                if (files == null || !HasData(files))
+                {
+                    files = FindRemote(out json, out err);
+                    if (files == null) return false;
+                }
+
+                Dictionary<string, object> root = Obj(Js.DeserializeObject(json));
+                string url = Str(root, "html_url");
+                if (url.Length > 0) GistUrl = url;
+
                 bool any = false;
-                any |= Restore(json, "favorites.txt", Store.FavPath);
-                any |= Restore(json, "installed.txt", Store.InstPath);
-                any |= Restore(json, "history.txt", Store.HistPath);
+                any |= Restore(files, "favorites.txt", Store.FavPath);
+                any |= Restore(files, "installed.txt", Store.InstPath);
+                any |= Restore(files, "history.txt", Store.HistPath);
                 if (!any) { err = "云端没有可恢复的内容"; return false; }
                 return true;
             }
             catch (Exception ex) { err = "拉取失败：" + Hx.StatusOf(ex); return false; }
         }
 
-        static bool Restore(string gistJson, string fileName, string localPath)
+        static bool HasData(Dictionary<string, string> files)
         {
-            string pat = "\"" + Regex.Escape(fileName) + "\"\\s*:\\s*\\{[\\s\\S]*?\"content\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"";
-            Match m = Regex.Match(gistJson, pat);
-            if (!m.Success) return false;
-            string content = Unj(m.Groups[1].Value);
+            for (int i = 0; i < SyncedFiles.Length; i++)
+            {
+                string v;
+                if (files.TryGetValue(SyncedFiles[i], out v) && v.Trim().Length > 0) return true;
+            }
+            return false;
+        }
+
+        // 在账号的 Gist 列表里找自己那份：先认描述里的标记，再退一步认有没有 favorites.txt
+        static Dictionary<string, string> FindRemote(out string detailJson, out string err)
+        {
+            detailJson = null;
+            err = null;
+            List<Dictionary<string, object>> all = new List<Dictionary<string, object>>();
+            for (int page = 1; page <= 3; page++)
+            {
+                string list = Hx.GetAuth("https://api.github.com/gists?per_page=100&page=" + page, "Bearer " + Token, 25000);
+                object[] arr = Js.DeserializeObject(list) as object[];
+                if (arr == null || arr.Length == 0) break;
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    Dictionary<string, object> g = Obj(arr[i]);
+                    if (g != null) all.Add(g);
+                }
+                if (arr.Length < 100) break;
+            }
+            if (all.Count == 0) { err = "账号里还没有云端记录，先在另一台机器点「上传」"; return null; }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Dictionary<string, object> g = all[i];
+                    string id = Str(g, "id");
+                    if (id.Length == 0) continue;
+                    Dictionary<string, object> fs = Obj(g.ContainsKey("files") ? g["files"] : null);
+                    if (fs == null || !fs.ContainsKey("favorites.txt")) continue;
+                    bool named = Str(g, "description").IndexOf(Marker, StringComparison.Ordinal) >= 0;
+                    if (pass == 0 && !named) continue;
+                    detailJson = Hx.GetAuth("https://api.github.com/gists/" + id, "Bearer " + Token, 25000);
+                    Dictionary<string, string> got = FilesOf(detailJson);
+                    if (got.Count == 0 || !HasData(got)) { detailJson = null; continue; }
+                    GistId = id;
+                    return got;
+                }
+            }
+            err = "账号里没有可恢复的 Gist（需要 favorites.txt 这类记录文件）";
+            return null;
+        }
+
+        static bool Restore(Dictionary<string, string> files, string fileName, string localPath)
+        {
+            string content;
+            if (!files.TryGetValue(fileName, out content)) return false;
             if (content.Trim().Length == 0) return false;
             try { File.WriteAllText(localPath, content, Encoding.UTF8); return true; } catch { return false; }
         }
@@ -973,7 +1027,7 @@ namespace FastGet
                 try
                 {
                     string json = Post("https://github.com/login/device/code",
-                        "client_id=" + Client + "&scope=gist%20public_repo", 15000);
+                        "client_id=" + Client + "&scope=gist", 15000);
                     Match d = Regex.Match(json, "\"device_code\"\\s*:\\s*\"([^\"]+)\"");
                     Match u = Regex.Match(json, "\"user_code\"\\s*:\\s*\"([^\"]+)\"");
                     Match v = Regex.Match(json, "\"verification_uri\"\\s*:\\s*\"([^\"]+)\"");

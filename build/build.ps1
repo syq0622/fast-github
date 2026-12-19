@@ -1,7 +1,7 @@
 # 极速 GitHub 一键打包脚本
-# 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-Version 4.4]
+# 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-Version 4.5]
 # 产物：dist\FastGitHub-<ver>-portable.exe / -portable.zip / -setup.exe
-param([string]$Version = '4.4')
+param([string]$Version = '4.6')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
 $ver  = $Version.TrimStart('v','V')
@@ -12,7 +12,18 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
 $refs = @('/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
           '/r:System.Web.Services.dll','/r:System.Web.Extensions.dll','/r:System.Xml.dll','/r:Microsoft.CSharp.dll')
-$src  = @('Api.cs','Engine.cs','Extra.cs','Ui.cs','Cli.cs') | ForEach-Object { Join-Path $root "src\$_" }
+$src  = @('Api.cs','Engine.cs','Extra.cs','Ui.cs','Cli.cs','Safe.cs','Version.cs') | ForEach-Object { Join-Path $root "src\$_" }
+
+# 版本号注入：生成一份带 AssemblyInformationalVersion 的临时源码，
+# 界面上的版本（AppInfo）和安装器显示的版本都来自同一个 -Version 参数，不会再各写各的。
+$verSrc = Join-Path $dist 'version.tmp.cs'
+@"
+using System.Reflection;
+[assembly: AssemblyVersion("$ver.0")]
+[assembly: AssemblyFileVersion("$ver.0")]
+[assembly: AssemblyInformationalVersion("$ver")]
+"@ | Set-Content $verSrc -Encoding UTF8
+$src = $src + $verSrc
 
 # ---------- 1. 免安装版（单文件） ----------
 $portable = Join-Path $dist "FastGitHub-$ver-portable.exe"
@@ -57,7 +68,7 @@ $instSrc = Join-Path $dist 'installer.tmp.cs'
     @refs $instSrc
 if ($LASTEXITCODE -ne 0) { throw 'setup build failed' }
 
-Remove-Item $zipDir,$stage,$setupIco,$instSrc -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $zipDir,$stage,$setupIco,$instSrc,$verSrc -Recurse -Force -ErrorAction SilentlyContinue
 
 Get-ChildItem $dist | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
 Write-Host "OK -> $dist" -ForegroundColor Green

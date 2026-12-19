@@ -9,7 +9,7 @@ Windows 单文件绿色版 GitHub 工具：**仓库搜索 / 中文翻译 / 多�
 
 - **搜索**：按关键词、星标、语言、更新时间筛 GitHub 仓库，列表直接显示中文简介；右侧看详情、README（渲染成真正的 Markdown，图片自动走中转）
 - **排行榜**：按语言 + 今日 / 本周 / 本月看热门，逻辑同 GitHub Trending
-- **下载**：粘 GitHub 或 releases 地址自动解析版本与文件，多线程分片 + 断点续传；一条通道慢就自动换，下载完比对官方 SHA256
+- **下载**：粘 GitHub 或 releases 地址自动解析版本与文件，多线程分片 + 分片级断点续传（已下完的分片重启不重下）；一条通道慢就自动换，下载完比对官方 SHA256
 - **翻译**：DeepL / 百度 / 免费引擎四选一 + 自动降级，列表和详情都能译，译文本地缓存不重复扣额度
 - **同步**：登录 GitHub 后把收藏、下载记录、浏览记录、搜索记录写进你自己的私有 Gist，换电脑一键恢复
 - **顺手**：下载队列、内置解压、全局限速、托盘 + 全局热键 `Ctrl+Alt+G`、剪贴板监听、单实例链接转发、通道一键诊断、检查全部更新、深/浅/跟随系统主题、强调色、字号档位
@@ -18,9 +18,9 @@ Windows 单文件绿色版 GitHub 工具：**仓库搜索 / 中文翻译 / 多�
 
 | 版本 | 文件 | 适合谁 |
 |---|---|---|
-| 免安装版（单文件） | `FastGitHub-4.4-portable.exe` | 只想双击试一下，配置存在 exe 同目录，整个文件夹拷走就能换机器 |
-| 免安装版（压缩包） | `FastGitHub-4.4-portable.zip` | 想连通道表 `mirrors.txt` 和说明书一起带走 |
-| 安装版 | `FastGitHub-4.4-setup.exe` | 想装进「应用和功能」、有桌面和开始菜单快捷方式、能像普通软件一样卸载 |
+| 免安装版（单文件） | `FastGitHub-4.5-portable.exe` | 只想双击试一下，配置存在 exe 同目录，整个文件夹拷走就能换机器 |
+| 免安装版（压缩包） | `FastGitHub-4.5-portable.zip` | 想连通道表 `mirrors.txt` 和说明书一起带走 |
+| 安装版 | `FastGitHub-4.5-setup.exe` | 想装进「应用和功能」、有桌面和开始菜单快捷方式、能像普通软件一样卸载 |
 
 安装版装到 `%LOCALAPPDATA%\Programs\FastGitHub`，**不写 Program Files，不需要管理员权限**；
 卸载走「设置 → 应用 → 极速 GitHub」，或运行安装目录里的 `卸载.exe`。
@@ -54,7 +54,7 @@ csc /target:winexe /codepage:65001 /optimize+ /out:极速GitHub.exe ^
     /win32icon:res\app.ico /win32manifest:res\app.manifest ^
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
     /r:System.Web.Services.dll /r:System.Web.Extensions.dll ^
-    src\Engine.cs src\Api.cs src\Extra.cs src\Ui.cs src\Cli.cs
+    src\Engine.cs src\Api.cs src\Extra.cs src\Ui.cs src\Cli.cs src\Version.cs
 ```
 
 
@@ -85,7 +85,7 @@ dist/     打包产物（不纳入版本库）
 |---|---|
 | `deeplKey` | DeepL 密钥，`xxxxxxxx-xxxx-…:fx` 形式，免费版每月 50 万字符 |
 | `baiduId` / `baiduKey` | 百度翻译开放平台 AppID / 密钥，个人版免费 5 万字符/月，国内直连最快 |
-| `ghToken` | GitHub Token（要同步记录就勾 `gist` 权限） |
+| `ghToken` | GitHub Token（要同步记录只勾 `gist` 一个权限就够，不需要 repo） |
 | `ghClient` | **可选**：你自己的 OAuth App Client ID，填了才能用「设备码登录」 |
 
 不填也能用：翻译会自动降级到免密钥引擎，GitHub 未登录时也能搜（限流约每分钟 10 次）。

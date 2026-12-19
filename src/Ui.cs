@@ -1102,6 +1102,7 @@ namespace FastGet
         public FlatBtn BtnReadme = new FlatBtn();
         public FlatBtn BtnReadmeWeb = new FlatBtn();
         public FlatBtn BtnFav = new FlatBtn();
+        public FlatBtn BtnBlock = new FlatBtn();
         public Repo Cur;
 
         public DetailPanel()
@@ -1132,6 +1133,7 @@ namespace FastGet
             Installed.Text = "";
             BtnReadme.Visible = false;
             BtnReadmeWeb.Visible = false;
+            BtnBlock.Visible = false;
         }
 
         public void ShowRepo(Repo r)
@@ -1156,6 +1158,8 @@ namespace FastGet
             Readme.ForeColor = T.Dim2;
             BtnReadme.Visible = true;
             BtnReadmeWeb.Visible = true;
+            BtnBlock.Visible = true;
+            BtnBlock.Text = (Safe.On ? "屏蔽" : "屏蔽（过滤已关）");
         }
 
         public void ApplyFonts()
@@ -1473,6 +1477,10 @@ namespace FastGet
         Sel cboLimit = new Sel();      // 限速
         FlatCheck chkClip = new FlatCheck();   // 剪贴板监听
         FlatCheck chkTray = new FlatCheck();   // 关闭时收到托盘
+        FlatCheck chkSafe = new FlatCheck();        // 内容安全过滤总开关
+        InputBox inSafeWords = new InputBox();      // 自定义屏蔽词
+        FlatBtn btnSafeClear = new FlatBtn();       // 清空手动屏蔽
+        Label lblSafeInfo = new Label();
         NotifyIcon tray;
         System.Windows.Forms.Timer watch;
         string lastClip = "";
@@ -1924,6 +1932,9 @@ namespace FastGet
             Put(d.BtnDown, d, 258, 560, 96, 34);
             d.BtnFav.Text = "☆ 收藏";
             Put(d.BtnFav, d, 18, 602, 116, 34);
+            d.BtnBlock.Text = "屏蔽";
+            d.BtnBlock.Ghost = true;
+            Put(d.BtnBlock, d, 142, 602, 108, 34);
             d.Clear();
         }
 
@@ -2257,21 +2268,52 @@ namespace FastGet
             chkClip.Text = "监听剪贴板";
             Put(chkClip, c4, 574, 84, 132, 26);
 
-            lblAbout.Text = "极速 GitHub v4.4　一键诊断 · README 渲染 · 更新检查 · 主题/强调色/字号";
+            lblAbout.Text = AppInfo.Title + "　一键诊断 · README 渲染 · 更新检查 · 主题/强调色/字号";
             lblAbout.ForeColor = T.Dim2;
             Put(lblAbout, c4, 716, 80, 320, 40, Fs.Small);
 
+            Card c6 = new Card();
+            c6.Title = "内容安全";
+            Put(c6, p, 1060, 0, 400, 300);
+
+            chkSafe.Text = "开启内容过滤";
+            Put(chkSafe, c6, 18, 42, 200, 26);
+            Label lSafe1 = new Label();
+            lSafe1.Text = "仓库名 / 作者 / 简介命中违规词就整条隐藏，搜索与排行榜都生效；关键词命中直接不发请求。";
+            lSafe1.ForeColor = T.Dim2;
+            Put(lSafe1, c6, 18, 70, 366, 34, Fs.Small);
+
+            Label lSafe2 = new Label();
+            lSafe2.Text = "自定义屏蔽词（逗号分隔）";
+            lSafe2.ForeColor = T.Dim;
+            Put(lSafe2, c6, 18, 110, 300, 20, Fs.Small);
+            inSafeWords.Placeholder = "例如：破解版，某作者名，某关键词";
+            Put(inSafeWords, c6, 18, 132, 366, 32);
+
+            lblSafeInfo.ForeColor = T.Dim2;
+            Put(lblSafeInfo, c6, 18, 172, 190, 30, Fs.Small);
+            btnSafeClear.Text = "清空手动屏蔽";
+            btnSafeClear.Ghost = true;
+            Put(btnSafeClear, c6, 226, 172, 158, 32);
+
+            Label lSafe3 = new Label();
+            lSafe3.Text = "在右侧详情卡点“屏蔽”可把某个仓库拉黑；全部匹配只在本机做，不上传任何数据。改完点“保存设置”。";
+            lSafe3.ForeColor = T.Dim2;
+            Put(lSafe3, c6, 18, 212, 366, 52, Fs.Small);
+
             Card c5 = new Card();
             c5.Title = "怎么用";
-            Put(c5, p, 1060, 0, 400, 656);
+            Put(c5, p, 1060, 310, 400, 346);
             Label help = new Label();
-            help.Text = "① 搜索\n顶部输入关键词回车，英文命中率最高。\n点一行看右侧详情，“读简介”会译 README。\n\n"
-                + "② 排行榜\n按语言 + 今日/本周/本月看热门，\n逻辑同 GitHub Trending。\n\n"
-                + "③ 下载\n卡片点“下载”自动带到下载页并解析；\n也可“一键下最新版”。支持通道测速、\n多线程分片、断点续传、版本/平台筛选。\n\n"
-                + "④ 我的\n收藏、下载、浏览、搜索记录都在这里，\n登录后可同步到你的私有 Gist。\n\n"
-                + "⑤ 主题\n右上角 ☾ / ☀ 一键切换深/浅色，\n设置页也能改，会记住。";
+            help.Text = "① 搜索：顶部输入回车，英文命中率最高\n"
+                + "② 排行榜：按语言 + 今日/本周/本月\n"
+                + "③ 下载：卡片点“下载”自动带到这里，支持\n"
+                + "　 通道测速、多线程分片、断点续传\n"
+                + "④ 我的：收藏 / 下载 / 浏览 / 搜索记录，\n"
+                + "　 登录后可同步到私有 Gist\n"
+                + "⑤ 主题：右上角 ☾ / ☀ 一键切换";
             help.ForeColor = T.Dim;
-            Put(help, c5, 18, 44, 366, 590);
+            Put(help, c5, 18, 44, 366, 280);
         }
 
 
@@ -2287,6 +2329,20 @@ namespace FastGet
             cboSort.Changed += delegate { if (currentQuery.Length > 0 && !chkFav.Checked) DoSearch(); };
             btnFilter.Click += delegate { ShowFilter(); };
             btnProxyTest.Click += delegate { ProxyTestAsync(); };
+            chkSafe.CheckedChanged += delegate
+            {
+                Safe.On = chkSafe.Checked;
+                SaveCfg();
+                SetStatus(Safe.On ? "内容过滤已开启" : "内容过滤已关闭（可在设置里重新打开）");
+                if (currentQuery.Length > 0 && !chkFav.Checked) DoSearch();
+            };
+            btnSafeClear.Click += delegate
+            {
+                Safe.ClearBlocks();
+                SaveCfg();
+                UpdateSafeLine();
+                SetStatus("已清空手动屏蔽。");
+            };
             chkFav.CheckedChanged += delegate { if (currentQuery.Length > 0) DoSearch(); };
             btnTrend.Click += delegate { DoTrend(); };
             cboLang.Changed += delegate { if (listTrend.Items.Count > 0) DoTrend(); };
@@ -2431,6 +2487,27 @@ namespace FastGet
                 try { Clipboard.SetText(d.Cur.Url); SetStatus("已复制：" + d.Cur.Url); } catch { }
             };
             d.BtnDown.Click += delegate { if (d.Cur != null) GoDownload(d.Cur); };
+            d.BtnBlock.Click += delegate
+            {
+                if (d.Cur == null) return;
+                Repo cur = d.Cur;
+                Safe.BlockRepo(cur.Full);
+                RepoList target = (d == detailTrend) ? listTrend : listSearch;
+                List<Repo> rest = new List<Repo>();
+                for (int i = 0; i < target.Items.Count; i++)
+                {
+                    Repo it = target.Items[i];
+                    if (it == null || it.Full == null) continue;
+                    if (string.Equals(it.Full, cur.Full, StringComparison.OrdinalIgnoreCase)) continue;
+                    rest.Add(it);
+                }
+                target.SetItems(rest);
+                if (rest.Count > 0) ShowDetail(d, rest[0]);
+                else d.Clear();
+                SaveCfg();
+                UpdateSafeLine();
+                SetStatus("已屏蔽 " + cur.Full + "，之后搜索结果与排行榜都不再出现");
+            };
             d.BtnFav.Click += delegate
             {
                 if (d.Cur == null) return;
@@ -2756,6 +2833,13 @@ namespace FastGet
         {
             string q = inSearch.Text.Trim();
             if (q.Length == 0) { SetStatus("先输入关键词。"); return; }
+            if (Safe.QueryBlocked(q))
+            {
+                listSearch.SetItems(new List<Repo>());
+                lblSearchInfo.Text = "这个关键词被内容安全策略拦下了";
+                SetStatus("内容安全：这类词不发送请求；可在「设置 · 内容安全」里调整");
+                return;
+            }
             currentQuery = q;
             if (chkFav.Checked) { ShowFavorites(q); return; }
             Store.Log("search", q, FilterText().Length > 0 ? ("关键词搜索 · " + FilterText()) : "关键词搜索");
@@ -2769,13 +2853,16 @@ namespace FastGet
             {
                 string err;
                 List<Repo> list = GitHubApi.Search(full, sort, pageSize, out err);
+                int hid = 0;
+                list = Safe.Filter(list, out hid);
                 BeginInvoke((Action)delegate
                 {
                     listSearch.SetItems(list);
                     string ft = FilterText();
+                    string tip = hid > 0 ? ("　已过滤 " + hid + " 条") : "";
                     lblSearchInfo.Text = list.Count == 0
-                        ? ("没搜到" + (err != null ? "：" + err : "") + (ft.Length > 0 ? "（当前筛选：" + ft + "）" : ""))
-                        : ("找到 " + list.Count + " 个结果" + (ft.Length > 0 ? "　筛选：" + ft : "") + (err != null ? "（" + err + "）" : ""));
+                        ? ("没搜到" + (err != null ? "：" + err : "") + (ft.Length > 0 ? "（当前筛选：" + ft + "）" : "") + tip)
+                        : ("找到 " + list.Count + " 个结果" + (ft.Length > 0 ? "　筛选：" + ft : "") + tip + (err != null ? "（" + err + "）" : ""));
                     SetStatus(list.Count > 0 ? "共 " + list.Count + " 个结果，点任意一行看详情" : "没搜到，换个关键词或放宽筛选（英文更容易搜到）");
                     if (list.Count > 0)
                     {
@@ -2872,12 +2959,15 @@ namespace FastGet
             {
                 string err;
                 List<Repo> list = GitHubApi.Trending(lang, since, out err);
+                int hid = 0;
+                list = Safe.Filter(list, out hid);
                 BeginInvoke((Action)delegate
                 {
                     listTrend.SetItems(list);
+                    string tip = hid > 0 ? ("　已过滤 " + hid + " 条") : "";
                     lblTrendInfo.Text = list.Count == 0
-                        ? ("榜单读取失败" + (err != null ? "：" + err : ""))
-                        : ((lang.Length == 0 ? "全部语言" : lang) + " · " + cboSince.Cur + "热门 " + list.Count + " 个");
+                        ? ("榜单读取失败" + (err != null ? "：" + err : "") + tip)
+                        : ((lang.Length == 0 ? "全部语言" : lang) + " · " + cboSince.Cur + "热门 " + list.Count + " 个" + tip);
                     SetStatus(list.Count > 0 ? "点一行看详情，或点“下载”取最新版" : "榜单没拉到，稍后再试");
                     if (list.Count > 0)
                     {
@@ -3017,6 +3107,10 @@ namespace FastGet
                         else if (k == "after") { int n; if (int.TryParse(v, out n) && n >= 0 && n < cboAfter.Items.Count) cboAfter.SelectedIndex = n; }
                         else if (k == "clip") chkClip.Checked = v == "1";
                         else if (k == "tray") chkTray.Checked = v == "1";
+                        else if (k == "safeOn") Safe.On = v != "0";
+                        else if (k == "safeWords") Safe.Words = v;
+                        else if (k == "blockedRepos") Safe.BlockRepos = v;
+                        else if (k == "blockedOwners") Safe.BlockOwners = v;
                         else if (k == "fLang") fLang = v;
                         else if (k == "fStars") fStars = v;
                         else if (k == "fPushed") fPushed = v;
@@ -3033,6 +3127,9 @@ namespace FastGet
             GhAccount.Token = GitHubApi.Token;
             inBaiduId.Text = Trans.BaiduId;
             inBaiduKey.Text = Trans.BaiduKey;
+            chkSafe.Checked = Safe.On;
+            inSafeWords.Text = Safe.Words;
+            UpdateSafeLine();
             chkLowQuota.Checked = Trans.LowQuotaSwitch;
             cboScope.SelectedIndex = transScope;
             cboEngine.SelectedIndex = Trans.Engine == "off" ? 4
@@ -3112,6 +3209,10 @@ namespace FastGet
                 sb.AppendLine("after=" + cboAfter.SelectedIndex);
                 sb.AppendLine("clip=" + (chkClip.Checked ? "1" : "0"));
                 sb.AppendLine("tray=" + (chkTray.Checked ? "1" : "0"));
+                sb.AppendLine("safeOn=" + (Safe.On ? "1" : "0"));
+                sb.AppendLine("safeWords=" + Safe.Words.Replace("\r", " ").Replace("\n", " "));
+                sb.AppendLine("blockedRepos=" + Safe.BlockRepos);
+                sb.AppendLine("blockedOwners=" + Safe.BlockOwners);
                 sb.AppendLine("fLang=" + fLang);
                 sb.AppendLine("fStars=" + fStars);
                 sb.AppendLine("fPushed=" + fPushed);
@@ -3133,6 +3234,8 @@ namespace FastGet
             Trans.LowQuotaSwitch = chkLowQuota.Checked;
             transScope = cboScope.SelectedIndex < 0 ? 1 : cboScope.SelectedIndex;
             NetSetup.ProxyUrl = inProxy.Text.Trim();
+            Safe.On = chkSafe.Checked;
+            Safe.Words = inSafeWords.Text.Trim();
             GitHubApi.Token = inToken.Text.Trim();
             GhAccount.Token = GitHubApi.Token;
             if (GhAccount.Login.Length > 0 && GitHubApi.Token.Length < 10) GhAccount.Login = "";
@@ -3182,6 +3285,12 @@ namespace FastGet
                 catch (Exception ex) { msg = "代理不通：" + Hx.StatusOf(ex); }
                 try { BeginInvoke((Action)delegate { SetStatus(msg); }); } catch { }
             });
+        }
+
+        void UpdateSafeLine()
+        {
+            if (lblSafeInfo == null) return;
+            lblSafeInfo.Text = "手动屏蔽：" + Safe.BlockedCount() + " 个";
         }
 
         void ClearCache()

@@ -10,7 +10,7 @@ on:
       version:
         description: '版本号（例如 4.5，仅手动构建时使用）'
         required: false
-        default: '4.4'
+        default: '4.5'
 
 permissions:
   contents: write
@@ -29,7 +29,7 @@ jobs:
           $v = ''
           if ('${{ github.ref_type }}' -eq 'tag') { $v = '${{ github.ref_name }}' }
           elseif ('${{ inputs.version }}' -ne '') { $v = '${{ inputs.version }}' }
-          if (-not $v) { $v = '4.4' }
+          if (-not $v) { $v = '4.5' }
           $v = $v.TrimStart('v','V').Trim()
           "ver=$v" >> $env:GITHUB_OUTPUT
           Write-Host "building version $v"

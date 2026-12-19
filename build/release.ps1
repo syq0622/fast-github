@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File build\release.ps1 -Version 4.5
 # 可选：-Repo owner/name（默认 syq0622/fast-github）  -Draft（发草稿）
 param(
-    [string]$Version = '4.4',
+    [string]$Version = '4.5',
     [string]$Repo = 'syq0622/fast-github',
     [string]$Token = $env:GH_TOKEN,
     [switch]$Draft
