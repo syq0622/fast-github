@@ -1005,8 +1005,18 @@ namespace FastGet
                 int left = r.X + Pad;
                 int right = r.Right - Pad;
 
+                int hlv = Health.Level(rp);
+                int nameX = left;
+                if (hlv != Health.OK)
+                {
+                    int ds = (int)(7 * T.Scale);
+                    Color hc = hlv == Health.BAD ? T.Bad : T.Warn;
+                    using (SolidBrush hb = new SolidBrush(hc))
+                        g.FillEllipse(hb, left, r.Top + (int)(20 * T.Scale), ds, ds);
+                    nameX = left + ds + (int)(6 * T.Scale);
+                }
                 TextRenderer.DrawText(g, rp.Owner + " / " + rp.Name, T.Title,
-                    new Point(left, r.Top + (int)(11 * T.Scale)), sel ? T.Accent : T.Text);
+                    new Point(nameX, r.Top + (int)(11 * T.Scale)), sel ? T.Accent : T.Text);
 
                 Rectangle fav = FavRect(i);
                 bool isFav = Store.IsFav(rp.Full);
@@ -1103,6 +1113,8 @@ namespace FastGet
         public FlatBtn BtnReadmeWeb = new FlatBtn();
         public FlatBtn BtnFav = new FlatBtn();
         public FlatBtn BtnBlock = new FlatBtn();
+        public FlatBtn BtnTime = new FlatBtn();   // 发版时间线
+        public FlatBtn BtnAlt = new FlatBtn();    // 找平替
         public Repo Cur;
 
         public DetailPanel()
@@ -1134,6 +1146,8 @@ namespace FastGet
             BtnReadme.Visible = false;
             BtnReadmeWeb.Visible = false;
             BtnBlock.Visible = false;
+            BtnTime.Visible = false;
+            BtnAlt.Visible = false;
         }
 
         public void ShowRepo(Repo r)
@@ -1148,7 +1162,8 @@ namespace FastGet
                 + (r.License.Length > 0 ? "    § " + r.License : "") + (r.Pushed > DateTime.MinValue ? "    " + r.Ago() : "");
             Desc.Text = r.DescZh.Length > 0 ? r.DescZh : r.Desc;
             Desc.ForeColor = r.DescZh.Length > 0 ? T.Text : T.Dim;
-            Extra.Text = (r.Topics.Length > 0 ? "标签：" + r.Topics : "") + (r.Archived ? "   [已归档]" : "");
+            Extra.Text = "体检 " + Health.LevelName(Health.Level(r)) + " · " + Health.Verdict(r)
+                + (r.Topics.Length > 0 ? "\r\n标签：" + r.Topics : "");
             string tag = Store.InstalledTag(r.Full);
             Installed.Text = tag != null ? "本机下载过：" + tag : "";
             Installed.ForeColor = T.Accent2;
@@ -1160,6 +1175,8 @@ namespace FastGet
             BtnReadmeWeb.Visible = true;
             BtnBlock.Visible = true;
             BtnBlock.Text = (Safe.On ? "屏蔽" : "屏蔽（过滤已关）");
+            BtnTime.Visible = true;
+            BtnAlt.Visible = true;
         }
 
         public void ApplyFonts()
@@ -1471,6 +1488,8 @@ namespace FastGet
 
         // v4.2：搜索筛选 + 代理 + 自动换通道
         FlatBtn btnFilter = new FlatBtn();
+        FlatBtn btnIntent = new FlatBtn();     // 按用途找
+        string fQuality = "全部";              // 质量控制：全部 / 隐藏停更 / 隐藏归档 / 只看健康
         InputBox inProxy = new InputBox();
         FlatBtn btnProxyTest = new FlatBtn();
         Sel cboAfter = new Sel();      // 下载完成后动作
@@ -1856,7 +1875,11 @@ namespace FastGet
         {
             lblSearchInfo.Text = "输入关键词，回车或点“搜索”";
             lblSearchInfo.ForeColor = T.Dim;
-            Put(lblSearchInfo, p, 0, 6, 620, 24);
+            Put(lblSearchInfo, p, 0, 6, 430, 24);
+
+            btnIntent.Text = "按用途找";
+            btnIntent.Ghost = true;
+            Put(btnIntent, p, 436, 2, 96, 28);
 
             btnFilter.Text = "筛选";
             btnFilter.Ghost = true;
@@ -1931,10 +1954,16 @@ namespace FastGet
             d.BtnDown.Primary = true;
             Put(d.BtnDown, d, 258, 560, 96, 34);
             d.BtnFav.Text = "☆ 收藏";
-            Put(d.BtnFav, d, 18, 602, 116, 34);
+            Put(d.BtnFav, d, 18, 602, 110, 34);
             d.BtnBlock.Text = "屏蔽";
             d.BtnBlock.Ghost = true;
-            Put(d.BtnBlock, d, 142, 602, 108, 34);
+            Put(d.BtnBlock, d, 136, 602, 100, 34);
+            d.BtnTime.Text = "发版";
+            d.BtnTime.Ghost = true;
+            Put(d.BtnTime, d, 244, 602, 70, 34);
+            d.BtnAlt.Text = "平替";
+            d.BtnAlt.Ghost = true;
+            Put(d.BtnAlt, d, 322, 602, 70, 34);
             d.Clear();
         }
 
@@ -2328,6 +2357,17 @@ namespace FastGet
             };
             cboSort.Changed += delegate { if (currentQuery.Length > 0 && !chkFav.Checked) DoSearch(); };
             btnFilter.Click += delegate { ShowFilter(); };
+            btnIntent.Click += delegate
+            {
+                using (IntentForm f = new IntentForm())
+                {
+                    if (f.ShowDialog(this) != DialogResult.OK || f.Query.Length == 0) return;
+                    if (chkFav.Checked) chkFav.Checked = false;
+                    inSearch.Text = f.Query;
+                    SetStatus("按用途找：" + f.Query);
+                    DoSearch();
+                }
+            };
             btnProxyTest.Click += delegate { ProxyTestAsync(); };
             chkSafe.CheckedChanged += delegate
             {
@@ -2487,6 +2527,12 @@ namespace FastGet
                 try { Clipboard.SetText(d.Cur.Url); SetStatus("已复制：" + d.Cur.Url); } catch { }
             };
             d.BtnDown.Click += delegate { if (d.Cur != null) GoDownload(d.Cur); };
+            d.BtnTime.Click += delegate
+            {
+                if (d.Cur == null) return;
+                using (TimelineForm f = new TimelineForm(d.Cur.Owner, d.Cur.Name)) f.ShowDialog(this);
+            };
+            d.BtnAlt.Click += delegate { if (d.Cur != null) FindAlts(d.Cur); };
             d.BtnBlock.Click += delegate
             {
                 if (d.Cur == null) return;
@@ -2826,6 +2872,8 @@ namespace FastGet
                 string d = fPushed == "7" ? "近一周" : fPushed == "30" ? "近一月" : fPushed == "90" ? "近三月" : "近一年";
                 sb.Append(sb.Length > 0 ? " · " : "").Append(d);
             }
+            if (fQuality != "全部")
+                sb.Append(sb.Length > 0 ? " · " : "").Append("质量：" + fQuality);
             return sb.ToString();
         }
 
@@ -2855,11 +2903,23 @@ namespace FastGet
                 List<Repo> list = GitHubApi.Search(full, sort, pageSize, out err);
                 int hid = 0;
                 list = Safe.Filter(list, out hid);
+                int qhid = 0;
+                if (fQuality != "全部")
+                {
+                    List<Repo> keep = new List<Repo>();
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        if (Health.Pass(list[i], fQuality)) keep.Add(list[i]);
+                        else qhid++;
+                    }
+                    list = keep;
+                }
                 BeginInvoke((Action)delegate
                 {
                     listSearch.SetItems(list);
                     string ft = FilterText();
-                    string tip = hid > 0 ? ("　已过滤 " + hid + " 条") : "";
+                    string tip = (hid > 0 ? ("　已过滤 " + hid + " 条") : "")
+                        + (qhid > 0 ? ("　" + fQuality + "少 " + qhid + " 条") : "");
                     lblSearchInfo.Text = list.Count == 0
                         ? ("没搜到" + (err != null ? "：" + err : "") + (ft.Length > 0 ? "（当前筛选：" + ft + "）" : "") + tip)
                         : ("找到 " + list.Count + " 个结果" + (ft.Length > 0 ? "　筛选：" + ft : "") + tip + (err != null ? "（" + err + "）" : ""));
@@ -2868,6 +2928,46 @@ namespace FastGet
                     {
                         ShowDetail(detailSearch, list[0]);
                         TranslateAsync(list, listSearch, detailSearch);
+                    }
+                });
+            });
+        }
+
+        // 平替：同语言 + 星标同量级（1/3 ~ 3 倍），把当前仓库自己剔掉
+        void FindAlts(Repo r)
+        {
+            long lo = Math.Max(5, r.Stars / 3);
+            long hi = Math.Max(lo + 20, r.Stars * 3);
+            string q = (r.Lang.Length > 0 ? "language:\"" + r.Lang + "\" " : "") + "stars:" + lo + ".." + hi;
+            SelectTab(0);
+            if (chkFav.Checked) chkFav.Checked = false;
+            inSearch.Text = q;
+            currentQuery = q;
+            SetStatus("正在找平替：同语言 · 星标 " + lo + "–" + hi + "…");
+            lblSearchInfo.Text = "平替候选：同语言 · 星标 " + lo + "–" + hi;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                List<Repo> list = GitHubApi.Search(q, "stars", pageSize, out err);
+                int hid = 0;
+                list = Safe.Filter(list, out hid);
+                List<Repo> outList = new List<Repo>();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i].Full, r.Full, StringComparison.OrdinalIgnoreCase)) continue;
+                    outList.Add(list[i]);
+                }
+                BeginInvoke((Action)delegate
+                {
+                    listSearch.SetItems(outList);
+                    lblSearchInfo.Text = outList.Count == 0
+                        ? ("没找到平替" + (err != null ? "：" + err : "") + "，放宽范围再试")
+                        : ("平替候选 " + outList.Count + " 个 · 同语言 · 星标 " + lo + "–" + hi);
+                    SetStatus(outList.Count > 0 ? "这些是同量级的替代品，点一行对比" : "没找到平替");
+                    if (outList.Count > 0)
+                    {
+                        ShowDetail(detailSearch, outList[0]);
+                        TranslateAsync(outList, listSearch, detailSearch);
                     }
                 });
             });
@@ -3114,6 +3214,7 @@ namespace FastGet
                         else if (k == "fLang") fLang = v;
                         else if (k == "fStars") fStars = v;
                         else if (k == "fPushed") fPushed = v;
+                        else if (k == "fQuality" && v.Length > 0) fQuality = v;
                     }
                 }
             }
@@ -3216,6 +3317,7 @@ namespace FastGet
                 sb.AppendLine("fLang=" + fLang);
                 sb.AppendLine("fStars=" + fStars);
                 sb.AppendLine("fPushed=" + fPushed);
+                sb.AppendLine("fQuality=" + fQuality);
                 File.WriteAllText(CfgPath, sb.ToString(), Encoding.UTF8);
             }
             catch { }
@@ -3249,12 +3351,13 @@ namespace FastGet
 
         void ShowFilter()
         {
-            using (FilterForm f = new FilterForm(fLang, fStars, fPushed))
+            using (FilterForm f = new FilterForm(fLang, fStars, fPushed, fQuality))
             {
                 if (f.ShowDialog(this) != DialogResult.OK) return;
                 fLang = f.Lang;
                 fStars = f.Stars;
                 fPushed = f.Pushed;
+                fQuality = f.Quality;
                 SaveCfg();
                 string ft = FilterText();
                 SetStatus(ft.Length > 0 ? ("已应用筛选：" + ft) : "已清除筛选。");
@@ -4318,6 +4421,7 @@ namespace FastGet
     class FilterForm : Form
     {
         public string Lang = "", Stars = "", Pushed = "";
+        public string Quality = "全部";
 
         static readonly string[] LangCodes = { "", "Go", "Python", "JavaScript", "TypeScript", "Rust", "C#", "C++", "Java", "Kotlin", "Swift", "Shell", "C", "PHP", "Lua", "Dart" };
         static readonly string[] LangNames = { "不限语言", "Go", "Python", "JavaScript", "TypeScript", "Rust", "C#", "C++", "Java", "Kotlin", "Swift", "Shell", "C", "PHP", "Lua", "Dart" };
@@ -4326,7 +4430,7 @@ namespace FastGet
         static readonly string[] PushNames = { "不限时间", "最近一周有提交", "最近一月有提交", "最近三月有提交", "最近一年有提交" };
         static readonly string[] PushVals = { "", "7", "30", "90", "365" };
 
-        public FilterForm(string lang, string stars, string pushed)
+        public FilterForm(string lang, string stars, string pushed, string quality)
         {
             float s = T.Scale; if (s < 0.9f) s = 0.9f;
             Text = "搜索筛选";
@@ -4334,7 +4438,7 @@ namespace FastGet
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             BackColor = T.Bg; ForeColor = T.Text;
-            ClientSize = new Size((int)(620 * s), (int)(356 * s));
+            ClientSize = new Size((int)(620 * s), (int)(408 * s));
             Font = new Font("Microsoft YaHei UI", 9f * s);
 
             Label t = new Label();
@@ -4365,15 +4469,27 @@ namespace FastGet
             cPush.SelectedIndex = Math.Max(0, Array.IndexOf(PushVals, pushed));
             AddRow("更新时间", cPush, 212, s);
 
+            Sel cQual = new Sel();
+            cQual.AddItems(Health.QualityOptions);
+            cQual.SelectedIndex = Math.Max(0, Array.IndexOf(Health.QualityOptions, quality));
+            AddRow("质量", cQual, 266, s);
+
+            Label qTip = new Label();
+            qTip.Text = "质量是本地过滤：隐藏停更＝一年没提交，隐藏归档＝作者已归档，只看健康＝两者都不沾";
+            qTip.ForeColor = T.Dim2;
+            qTip.SetBounds((int)(26 * s), (int)(304 * s), (int)(570 * s), (int)(20 * s));
+            Controls.Add(qTip);
+
             FlatBtn ok = new FlatBtn();
             ok.Text = "应用筛选";
             ok.Primary = true;
-            ok.SetBounds((int)(26 * s), (int)(278 * s), (int)(130 * s), (int)(40 * s));
+            ok.SetBounds((int)(26 * s), (int)(330 * s), (int)(130 * s), (int)(40 * s));
             ok.Click += delegate
             {
                 Lang = LangCodes[Math.Max(0, cLang.SelectedIndex)];
                 Stars = StarVals[Math.Max(0, cStars.SelectedIndex)];
                 Pushed = PushVals[Math.Max(0, cPush.SelectedIndex)];
+                Quality = Health.QualityOptions[Math.Max(0, cQual.SelectedIndex)];
                 DialogResult = DialogResult.OK;
                 Close();
             };
@@ -4382,10 +4498,10 @@ namespace FastGet
             FlatBtn clr = new FlatBtn();
             clr.Text = "清除筛选";
             clr.Ghost = true;
-            clr.SetBounds((int)(166 * s), (int)(278 * s), (int)(110 * s), (int)(40 * s));
+            clr.SetBounds((int)(166 * s), (int)(330 * s), (int)(110 * s), (int)(40 * s));
             clr.Click += delegate
             {
-                Lang = ""; Stars = ""; Pushed = "";
+                Lang = ""; Stars = ""; Pushed = ""; Quality = "全部";
                 DialogResult = DialogResult.OK;
                 Close();
             };
@@ -4394,7 +4510,7 @@ namespace FastGet
             FlatBtn cancel = new FlatBtn();
             cancel.Text = "取消";
             cancel.Ghost = true;
-            cancel.SetBounds((int)(286 * s), (int)(278 * s), (int)(90 * s), (int)(40 * s));
+            cancel.SetBounds((int)(286 * s), (int)(330 * s), (int)(90 * s), (int)(40 * s));
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
             Controls.Add(cancel);
         }

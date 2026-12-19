@@ -611,4 +611,178 @@ namespace FastGet
             catch { }
         }
     }
+
+    // ==================== 发版时间线：历次版本的体积与日期 ====================
+    class TimelineForm : Form
+    {
+        Label state;
+        ListView lv;
+        string owner, repo;
+
+        public TimelineForm(string owner, string repo)
+        {
+            this.owner = owner; this.repo = repo;
+            float s = T.Scale; if (s < 0.9f) s = 0.9f;
+            Text = "发版时间线 · " + owner + "/" + repo;
+            StartPosition = FormStartPosition.CenterParent;
+            BackColor = T.Bg; ForeColor = T.Text;
+            ClientSize = new Size((int)(720 * s), (int)(480 * s));
+            Font = new Font("Microsoft YaHei UI", 9.5f * s);
+
+            Label t = new Label();
+            t.Text = owner + "/" + repo;
+            t.ForeColor = T.Text;
+            t.Font = new Font("Microsoft YaHei UI", 10.5f * s, FontStyle.Bold);
+            t.SetBounds((int)(18 * s), (int)(14 * s), (int)(420 * s), (int)(24 * s));
+            Controls.Add(t);
+
+            state = new Label();
+            state.Text = "正在读取版本…";
+            state.ForeColor = T.Dim2;
+            state.SetBounds((int)(18 * s), (int)(42 * s), (int)(520 * s), (int)(20 * s));
+            Controls.Add(state);
+
+            FlatBtn close = new FlatBtn();
+            close.Text = "关闭";
+            close.Ghost = true;
+            close.SetBounds(ClientSize.Width - (int)(110 * s), (int)(12 * s), (int)(92 * s), (int)(30 * s));
+            close.Click += delegate { Close(); };
+            Controls.Add(close);
+
+            lv = new ListView();
+            lv.View = View.Details;
+            lv.FullRowSelect = true;
+            lv.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+            lv.BorderStyle = BorderStyle.None;
+            lv.BackColor = T.Card;
+            lv.ForeColor = T.Text;
+            lv.Font = new Font("Microsoft YaHei UI", 9f * s);
+            lv.Columns.Add("版本", (int)(150 * s));
+            lv.Columns.Add("发布时间", (int)(120 * s));
+            lv.Columns.Add("文件数", (int)(70 * s));
+            lv.Columns.Add("总大小", (int)(110 * s));
+            lv.Columns.Add("状态", (int)(90 * s));
+            lv.SetBounds((int)(16 * s), (int)(70 * s), ClientSize.Width - (int)(32 * s), ClientSize.Height - (int)(86 * s));
+            lv.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            Controls.Add(lv);
+
+            Shown += delegate { Fetch(); };
+        }
+
+        void Fetch()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                List<GhApi.Release> list = Gh.GetReleases(owner, repo, "", out err);
+                try
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        if (list.Count == 0)
+                        {
+                            state.Text = err == null ? "这个仓库没有发布记录" : "读取失败：" + err;
+                            state.ForeColor = T.Bad;
+                            return;
+                        }
+                        state.Text = list.Count + " 个版本（最新的在上面），看体积变化就知道哪个版本开始变胖";
+                        state.ForeColor = T.Dim2;
+                        for (int i = 0; i < list.Count; i++)
+                        {
+                            GhApi.Release r = list[i];
+                            long total = 0;
+                            for (int a = 0; a < r.Assets.Count; a++) total += r.Assets[a].Size;
+                            string when = r.Published.Length >= 10 ? r.Published.Substring(0, 10) : r.Published;
+                            ListViewItem it = new ListViewItem(r.Tag);
+                            it.SubItems.Add(when);
+                            it.SubItems.Add(r.Assets.Count.ToString());
+                            it.SubItems.Add(total > 0 ? (total / 1048576.0).ToString("0.0") + " MB" : "-");
+                            it.SubItems.Add(r.Prerelease ? "预发布" : "正式");
+                            lv.Items.Add(it);
+                        }
+                    });
+                }
+                catch { }
+            });
+        }
+    }
+
+    // ==================== 按用途找：说你要干什么，拼成 GitHub 查询 ====================
+    class IntentForm : Form
+    {
+        public string Query = "";
+        InputBox box;
+
+        static readonly string[][] Presets = new string[][]
+        {
+            new string[] { "给视频加字幕", "subtitle language:python" },
+            new string[] { "批量改文件名", "rename batch in:name,description,readme" },
+            new string[] { "压缩图片", "image compress in:name,description,readme" },
+            new string[] { "PDF 处理", "pdf tools in:name,description,readme" },
+            new string[] { "本地跑大模型", "llm inference in:name,description,readme" },
+            new string[] { "网页去广告", "adblock in:name,description,readme" }
+        };
+
+        public IntentForm()
+        {
+            float s = T.Scale; if (s < 0.9f) s = 0.9f;
+            Text = "按用途找";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
+            BackColor = T.Bg; ForeColor = T.Text;
+            ClientSize = new Size((int)(620 * s), (int)(292 * s));
+
+            Label t = new Label();
+            t.Text = "你想干什么？";
+            t.Font = new Font("Microsoft YaHei UI", 13f * s, FontStyle.Bold);
+            t.ForeColor = T.Text;
+            t.SetBounds((int)(26 * s), (int)(18 * s), (int)(400 * s), (int)(30 * s));
+            Controls.Add(t);
+
+            Label tip = new Label();
+            tip.Text = "用一句人话描述，下面按用途拼成 GitHub 查询，比手打关键词命中率高。";
+            tip.ForeColor = T.Dim2;
+            tip.SetBounds((int)(26 * s), (int)(50 * s), (int)(560 * s), (int)(22 * s));
+            Controls.Add(tip);
+
+            box = new InputBox();
+            box.Placeholder = "例如：批量给视频加字幕、压缩图片、去网页广告";
+            box.SetBounds((int)(26 * s), (int)(84 * s), (int)(560 * s), (int)(38 * s));
+            Controls.Add(box);
+
+            for (int i = 0; i < Presets.Length; i++)
+            {
+                FlatBtn b = new FlatBtn();
+                b.Text = Presets[i][0];
+                b.Ghost = true;
+                int col = i % 3, row = i / 3;
+                b.SetBounds((int)((26 + col * 190) * s), (int)((138 + row * 42) * s), (int)(176 * s), (int)(34 * s));
+                string q = Presets[i][1];
+                b.Click += delegate { Query = q; DialogResult = DialogResult.OK; Close(); };
+                Controls.Add(b);
+            }
+
+            FlatBtn ok = new FlatBtn();
+            ok.Text = "按这个找";
+            ok.Primary = true;
+            ok.SetBounds((int)(26 * s), (int)(234 * s), (int)(130 * s), (int)(40 * s));
+            ok.Click += delegate
+            {
+                string q = box.Text.Trim();
+                if (q.Length == 0) { Query = ""; DialogResult = DialogResult.Cancel; Close(); return; }
+                Query = q + " in:name,description,readme";
+                DialogResult = DialogResult.OK;
+                Close();
+            };
+            Controls.Add(ok);
+
+            FlatBtn cancel = new FlatBtn();
+            cancel.Text = "取消";
+            cancel.Ghost = true;
+            cancel.SetBounds((int)(166 * s), (int)(234 * s), (int)(90 * s), (int)(40 * s));
+            cancel.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
+            Controls.Add(cancel);
+        }
+    }
 }

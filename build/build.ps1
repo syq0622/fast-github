@@ -1,7 +1,7 @@
 # 极速 GitHub 一键打包脚本
 # 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-Version 4.5]
 # 产物：dist\FastGitHub-<ver>-portable.exe / -portable.zip / -setup.exe
-param([string]$Version = '4.6')
+param([string]$Version = '4.7')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
 $ver  = $Version.TrimStart('v','V')
@@ -12,7 +12,7 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
 $refs = @('/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
           '/r:System.Web.Services.dll','/r:System.Web.Extensions.dll','/r:System.Xml.dll','/r:Microsoft.CSharp.dll')
-$src  = @('Api.cs','Engine.cs','Extra.cs','Ui.cs','Cli.cs','Safe.cs','Version.cs') | ForEach-Object { Join-Path $root "src\$_" }
+$src  = @('Api.cs','Engine.cs','Extra.cs','Ui.cs','Cli.cs','Safe.cs','Health.cs','Version.cs') | ForEach-Object { Join-Path $root "src\$_" }
 
 # 版本号注入：生成一份带 AssemblyInformationalVersion 的临时源码，
 # 界面上的版本（AppInfo）和安装器显示的版本都来自同一个 -Version 参数，不会再各写各的。
