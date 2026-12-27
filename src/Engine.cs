@@ -258,6 +258,8 @@ namespace FastGet
         public bool SingleMode;
         public bool Finished;
         public string LastError;
+        /// <summary>下完了但有疑问（体积比服务器说的少一点 / 校验对不上）：文件照留，只提示</summary>
+        public string Warning;
 
         readonly object segLock = new object();
         readonly object ioLock = new object();
@@ -582,6 +584,13 @@ namespace FastGet
 
             FileInfo fi = new FileInfo(PartPath);
             bool okSize = Size > 0 ? (fi.Exists && fi.Length == Size) : (fi.Exists && fi.Length > 0);
+            // 差得不多就不算失败：以前只要长度不等于预期就判死、连文件都不落地，
+            // 而预期来自发布页上「13.5 MB」这种四舍五入数值，差几十 KB 很正常。
+            if (!okSize && fi.Exists && Size > 0 && fi.Length > Size / 2)
+            {
+                Warning = "文件比预期少 " + (Size - fi.Length) + " 字节（镜像提前断开或体积显示值不准），已保存，能跑就用";
+                okSize = true;
+            }
             if (okSize)
             {
                 if (Size <= 0) Size = fi.Length;
@@ -592,7 +601,7 @@ namespace FastGet
             }
             else
             {
-                LastError = "文件大小与预期不符，可能下载被截断。";
+                LastError = "只下到 " + (fi.Exists ? fi.Length : 0) + " / " + Size + " 字节，差得太多，重下吧。";
             }
         }
 

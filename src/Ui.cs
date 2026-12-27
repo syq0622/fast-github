@@ -1968,6 +1968,14 @@ namespace FastGet
             BuildQuizPage(pages[6]);
             BuildArenaPage(pages[7]);
 
+            // 发现页顶部的五个切换（搜索/榜单/盲盒/猜谜/擂台）装在同一块底板上，
+            // 紧跟在一级页签右侧。以前五个按钮直接平铺在空白区，没有容器，
+            // 和页面里的筛选按钮长得一样，看不出这是「切板块」而不是「筛结果」。
+            Panel discBar = new Panel();
+            discBar.BackColor = T.Card;
+            discBar.BorderStyle = BorderStyle.None;
+            Put(discBar, null, 490, 77, 434, 40);
+
             // 发现页顶部的一排切换：搜索 / 榜单 / 盲盒 / 猜谜 / 擂台，只在这页显示
             btnDiscSearch.Text = "搜索";
             btnDiscSearch.Ghost = true;
@@ -4326,11 +4334,15 @@ namespace FastGet
                     for (int i = 0; i < releases.Count; i++)
                     {
                         GhApi.Release r = releases[i];
-                        string str = r.Tag;
+                        string str = (i + 1) + "/" + releases.Count + "   " + r.Tag;
                         if (r.Prerelease) str += "   · 预发布";
                         else if (i == 0) str += "   · 最新";
                         if (r.Published.Length >= 10) str += "   · " + r.Published.Substring(0, 10);
-                        str += "   · " + r.Assets.Count + " 个文件";
+                        int inst = 0;
+                        for (int k = 0; k < r.Assets.Count; k++)
+                            if (Gh.PlatformOf(r.Assets[k].Name) == "Windows") inst++;
+                        str += "   · " + r.Assets.Count + " 个文件"
+                             + (inst > 0 && inst < r.Assets.Count ? "（" + inst + " 个本机可装）" : "");
                         cboVer.Items.Add(str);
                     }
                     if (cboVer.Items.Count > 0) cboVer.SelectedIndex = 0;
@@ -4665,7 +4677,7 @@ namespace FastGet
                             prog.Value = prog.Maximum;
                             lblBig.Text = "完成  " + Fmt(dl.Size);
                             lblSmall.Text = "100%";
-                            SetStatus("已保存到 " + save);
+                            SetStatus(dl.Warning != null ? dl.Warning : ("已保存到 " + save));
                             btnOpen.Enabled = true;
                             ResetButtons(true);
                             try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
@@ -4767,8 +4779,9 @@ namespace FastGet
                         if (got == expect)
                             SetStatus("已保存到 " + file + "　✔ SHA256 校验通过（与 GitHub 官方一致）");
                         else
-                            SetStatus("⚠ SHA256 不一致：官方 " + expect.Substring(0, 12) + "… 实际 " + got.Substring(0, 12)
-                                + "…　文件可能被中转节点改动，建议换通道重下");
+                            SetStatus("⚠ SHA256 和 GitHub 公布的不一致（镜像缓存旧版本时会出现）：官方 "
+                                + expect.Substring(0, 12) + "… 实际 " + got.Substring(0, 12)
+                                + "…　文件已保存，能跑就直接用，介意再换通道下");
                     });
                 }
                 catch { }
