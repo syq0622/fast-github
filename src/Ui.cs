@@ -1397,7 +1397,8 @@ namespace FastGet
         FlatBtn btnSearch = new FlatBtn();
         TabBar tabs = new TabBar();
         Panel pageHost = new Panel();
-        Panel[] pages = new Panel[5];
+        // 内部页面：0 搜索 1 榜单 2 下载 3 我的 4 设置 5 盲盒 6 猜谜 7 擂台
+        Panel[] pages = new Panel[8];
 
         // 4 个入口：发现 / 下载 / 收藏 / 我的（设置是「我的」里的二级页）
         Panel pgFav = new Panel();
@@ -1408,6 +1409,51 @@ namespace FastGet
         int discoverMode = 0;                    // 0 = 搜索，1 = 榜单（默认落榜单，和安卓一致）
         RepoList actList;                        // 当前正在交互的列表，避免每加一个列表就加一个 bool
         DetailPanel actDetail;
+
+        // ---- 盲盒发现 / 仓库猜谜 / 同用途擂台
+        FlatBtn btnDiscBox = new FlatBtn();
+        FlatBtn btnDiscQuiz = new FlatBtn();
+        FlatBtn btnDiscArena = new FlatBtn();
+
+        Label lblBoxInfo = new Label();
+        FlatBtn btnTierSafe = new FlatBtn();
+        FlatBtn btnTierHunt = new FlatBtn();
+        FlatBtn btnTierRare = new FlatBtn();
+        Label lblBoxSub = new Label();
+        Sel cboBoxCat = new Sel();
+        InputBox inBoxWish = new InputBox();
+        Label lblBoxWishHint = new Label();
+        FlatBtn btnBoxShake = new FlatBtn();
+        Label lblBoxName = new Label();
+        Label lblBoxDesc = new Label();
+        Label lblBoxWhy = new Label();
+        FlatBtn btnBoxOpen = new FlatBtn();
+        FlatBtn btnBoxArena = new FlatBtn();
+        FlatBtn btnBoxDl = new FlatBtn();
+        string boxTier = "safe";
+        Repo boxPick;
+        List<string> boxSeen = new List<string>();
+
+        Label lblQuizInfo = new Label();
+        Label lblQuizStreak = new Label();
+        Label lblQuizDesc = new Label();
+        Label lblQuizResult = new Label();
+        FlatBtn[] btnQuizOpts = new FlatBtn[3];
+        FlatBtn btnQuizNext = new FlatBtn();
+        FlatBtn btnQuizOpen = new FlatBtn();
+        DetailPanel detailQuiz = new DetailPanel();
+        Repo quizAnswer;
+        List<Repo> quizOpts = new List<Repo>();
+        int quizStreak;
+        int quizBest;
+        bool quizAnswered;
+
+        Label lblArenaInfo = new Label();
+        RepoList listArena = new RepoList();
+        DetailPanel detailArena = new DetailPanel();
+        FlatBtn btnArenaAll = new FlatBtn();
+        string arenaTitle = "";
+        string arenaQuery = "";
 
         Label lblSearchInfo = new Label();
         Sel cboSort = new Sel();
@@ -1897,7 +1943,7 @@ namespace FastGet
             pageHost.BackColor = T.Bg;
             Put(pageHost, null, 20, 126, 1460, 656);
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < pages.Length; i++)
             {
                 Panel p = new Panel();
                 p.BackColor = T.Bg;
@@ -1918,18 +1964,36 @@ namespace FastGet
             BuildMinePage(pages[3]);
             BuildSettingsPage(pages[4]);
             BuildFavPage(pgFav);
+            BuildBoxPage(pages[5]);
+            BuildQuizPage(pages[6]);
+            BuildArenaPage(pages[7]);
 
-            // 发现页顶部的「搜索 / 榜单」切换：放在页签条右侧留白里，只在这页显示
+            // 发现页顶部的一排切换：搜索 / 榜单 / 盲盒 / 猜谜 / 擂台，只在这页显示
             btnDiscSearch.Text = "搜索";
             btnDiscSearch.Ghost = true;
-            Put(btnDiscSearch, null, 500, 82, 86, 30);
+            Put(btnDiscSearch, null, 500, 82, 80, 30);
             btnDiscTrend.Text = "榜单";
             btnDiscTrend.Ghost = true;
-            Put(btnDiscTrend, null, 592, 82, 86, 30);
+            Put(btnDiscTrend, null, 584, 82, 80, 30);
+            btnDiscBox.Text = "盲盒";
+            btnDiscBox.Ghost = true;
+            Put(btnDiscBox, null, 668, 82, 80, 30);
+            btnDiscQuiz.Text = "猜谜";
+            btnDiscQuiz.Ghost = true;
+            Put(btnDiscQuiz, null, 752, 82, 80, 30);
+            btnDiscArena.Text = "擂台";
+            btnDiscArena.Ghost = true;
+            Put(btnDiscArena, null, 836, 82, 80, 30);
             btnDiscSearch.Click += delegate { SelectTab(0); };
             btnDiscTrend.Click += delegate { SelectTab(1); };
+            btnDiscBox.Click += delegate { SelectTab(5); if (boxPick == null) DoBox(); };
+            btnDiscQuiz.Click += delegate { SelectTab(6); if (quizAnswer == null) DoQuiz(); };
+            btnDiscArena.Click += delegate { SelectTab(7); if (listArena.Items.Count == 0) DoArena(null, ""); };
             btnDiscSearch.BringToFront();
             btnDiscTrend.BringToFront();
+            btnDiscBox.BringToFront();
+            btnDiscQuiz.BringToFront();
+            btnDiscArena.BringToFront();
 
             lblStatus.Text = "就绪";
             lblStatus.ForeColor = T.Dim2;
@@ -2497,6 +2561,9 @@ namespace FastGet
             HookDetail(detailSearch);
             HookDetail(detailTrend);
             HookDetail(detailFav);
+            HookDetail(detailBox);
+            HookDetail(detailQuiz);
+            HookDetail(detailArena);
 
             btnPaste.Click += delegate { try { if (Clipboard.ContainsText()) inUrl.Text = Clipboard.GetText().Trim(); } catch { } };
             btnParse.Click += delegate { ParseAsync(); };
@@ -2599,6 +2666,8 @@ namespace FastGet
             listSearch.ItemAction += delegate (int i, string a) { actList = listSearch; actDetail = detailSearch; RowAction(i, a); };
             listTrend.ItemAction += delegate (int i, string a) { actList = listTrend; actDetail = detailTrend; RowAction(i, a); };
             listFav.ItemAction += delegate (int i, string a) { actList = listFav; actDetail = detailFav; RowAction(i, a); };
+            listArena.ItemAction += delegate (int i, string a) { actList = listArena; actDetail = detailArena; RowAction(i, a); };
+            listArena.SelectChanged += delegate { ShowDetail(detailArena, listArena.Current); };
         }
 
         void RowAction(int idx, string act)
@@ -2645,7 +2714,8 @@ namespace FastGet
                 if (d.Cur == null) return;
                 Repo cur = d.Cur;
                 Safe.BlockRepo(cur.Full);
-                RepoList target = d == detailTrend ? listTrend : (d == detailFav ? listFav : listSearch);
+                RepoList target = d == detailTrend ? listTrend
+                    : (d == detailFav ? listFav : (d == detailArena ? listArena : listSearch));
                 List<Repo> rest = new List<Repo>();
                 for (int i = 0; i < target.Items.Count; i++)
                 {
@@ -2953,24 +3023,31 @@ namespace FastGet
         // 入口页签（0 发现 / 1 下载 / 2 收藏 / 3 我的）→ 内部页面
         void OnTab(int tab)
         {
-            if (tab == 0) SelectTab(discoverMode == 0 ? 0 : 1);
+            if (tab == 0)
+            {
+                if (discoverMode == 0) SelectTab(0);
+                else if (discoverMode == 1) SelectTab(1);
+                else if (discoverMode == 2) SelectTab(5);
+                else if (discoverMode == 3) SelectTab(6);
+                else SelectTab(7);
+            }
             else if (tab == 1) SelectTab(2);
             else if (tab == 2) ShowFavTab();
             else SelectTab(3);
         }
 
         // 内部页面：0 搜索 1 榜单 2 下载 3 我的 4 设置（设置是「我的」的二级页）
+        // 5 盲盒 6 猜谜 7 擂台（三个都属于「发现」这个入口）
         void SelectTab(int idx)
         {
-            if (idx < 0 || idx > 4) return;
+            if (idx < 0 || idx > 7) return;
             if (idx <= 1) discoverMode = idx;
-            pages[0].Visible = idx == 0;
-            pages[1].Visible = idx == 1;
-            pages[2].Visible = idx == 2;
-            pages[3].Visible = idx == 3;
-            pages[4].Visible = idx == 4;
+            else if (idx == 5) discoverMode = 2;
+            else if (idx == 6) discoverMode = 3;
+            else if (idx == 7) discoverMode = 4;
+            for (int i = 0; i < pages.Length; i++) pages[i].Visible = idx == i;
             pgFav.Visible = false;
-            int tab = idx <= 1 ? 0 : (idx == 2 ? 1 : 3);
+            int tab = (idx <= 1 || idx >= 5) ? 0 : (idx == 2 ? 1 : 3);
             tabs.Selected = tab;
             tabs.Invalidate();
             RefreshDiscoverSwitch();
@@ -2997,11 +3074,389 @@ namespace FastGet
         // 「搜索 / 榜单」两颗小按钮：只有停在发现页时才显示，当前那个高亮
         void RefreshDiscoverSwitch()
         {
-            bool on = !pgFav.Visible && (pages[0].Visible || pages[1].Visible);
+            int cur = discoverMode == 0 ? 0 : (discoverMode == 1 ? 1 : discoverMode + 3);
+            bool on = !pgFav.Visible && pages[cur].Visible;
             btnDiscSearch.Visible = on;
             btnDiscTrend.Visible = on;
+            btnDiscBox.Visible = on;
+            btnDiscQuiz.Visible = on;
+            btnDiscArena.Visible = on;
             btnDiscSearch.Primary = on && discoverMode == 0;
             btnDiscTrend.Primary = on && discoverMode == 1;
+            btnDiscBox.Primary = on && discoverMode == 2;
+            btnDiscQuiz.Primary = on && discoverMode == 3;
+            btnDiscArena.Primary = on && discoverMode == 4;
+        }
+
+        // ============================================================ 盲盒 / 猜谜 / 擂台
+
+        void BuildBoxPage(Panel p)
+        {
+            lblBoxInfo.Text = "盲盒：抽到的是「用途下的真实搜索结果」，不是本地随机编的";
+            lblBoxInfo.ForeColor = T.Dim;
+            Put(lblBoxInfo, p, 0, 6, 700, 24);
+
+            string[] cats = new string[Blind.Topics.Count + 1];
+            cats[0] = "全部用途";
+            for (int i = 0; i < Blind.Topics.Count; i++) cats[i + 1] = Blind.Topics[i].Title;
+            cboBoxCat.AddItems(cats);
+            cboBoxCat.SelectedIndex = 0;
+            cboBoxCat.Changed += delegate { btnBoxArena.Enabled = true; };
+            Put(cboBoxCat, p, 716, 2, 294, 28);
+
+            Card cb = new Card();
+            cb.Title = "盲盒发现";
+            Put(cb, p, 0, 40, 1010, 616);
+
+            btnTierSafe.Text = "稳妥";
+            btnTierHunt.Text = "猎奇";
+            btnTierRare.Text = "冷门";
+            Put(btnTierSafe, cb, 14, 44, 96, 32);
+            Put(btnTierHunt, cb, 118, 44, 96, 32);
+            Put(btnTierRare, cb, 222, 44, 96, 32);
+            btnTierSafe.Click += delegate { SetBoxTier("safe"); };
+            btnTierHunt.Click += delegate { SetBoxTier("hunt"); };
+            btnTierRare.Click += delegate { SetBoxTier("rare"); };
+            SetBoxTier(boxTier);
+
+            lblBoxSub.ForeColor = T.Dim2;
+            Put(lblBoxSub, cb, 14, 84, 900, 22, Fs.Small);
+
+            inBoxWish.Placeholder = "许愿（可以不填）：录屏 / 电子书 / 离线地图 / 密码本…";
+            Put(inBoxWish, cb, 14, 112, 706, 40);
+            btnBoxShake.Text = "摇一摇";
+            btnBoxShake.Primary = true;
+            Put(btnBoxShake, cb, 730, 112, 128, 40);
+            btnBoxShake.Click += delegate { DoBox(); };
+
+            lblBoxWishHint.ForeColor = T.Dim2;
+            lblBoxWishHint.Text = "空着就按用途抽；填了会先把这句拼进真实搜索语句";
+            Put(lblBoxWishHint, cb, 14, 158, 980, 22, Fs.Small);
+
+            Card r = new Card();
+            r.Title = "抽到什么";
+            Put(r, cb, 14, 190, 980, 396);
+
+            lblBoxName.ForeColor = T.Text;
+            lblBoxName.Text = "";
+            Put(lblBoxName, r, 16, 46, 940, 30, Fs.Title);
+            lblBoxDesc.ForeColor = T.Dim;
+            Put(lblBoxDesc, r, 16, 80, 940, 56);
+            lblBoxWhy.ForeColor = T.Accent;
+            Put(lblBoxWhy, r, 16, 146, 940, 48);
+
+            btnBoxOpen.Text = "看详情";
+            Put(btnBoxOpen, r, 16, 210, 100, 38);
+            btnBoxArena.Text = "同用途擂台";
+            btnBoxArena.Ghost = true;
+            Put(btnBoxArena, r, 128, 210, 132, 38);
+            btnBoxDl.Text = "下载最新版";
+            btnBoxDl.Ghost = true;
+            Put(btnBoxDl, r, 272, 210, 132, 38);
+
+            btnBoxOpen.Click += delegate { if (boxPick != null) ShowDetail(detailBox, boxPick); };
+            btnBoxArena.Click += delegate { SelectTab(7); DoArena(cboBoxCat.SelectedIndex <= 0 ? null : Blind.Topics[cboBoxCat.SelectedIndex - 1], ""); };
+            btnBoxDl.Click += delegate { if (boxPick != null) GoDownload(boxPick); };
+
+            Put(detailBox, p, 1026, 0, 434, 656);
+            BuildDetail(detailBox);
+        }
+
+        DetailPanel detailBox = new DetailPanel();
+
+        void SetBoxTier(string tier)
+        {
+            boxTier = tier;
+            btnTierSafe.Primary = tier == "safe";
+            btnTierHunt.Primary = tier == "hunt";
+            btnTierRare.Primary = tier == "rare";
+            BoxTier t = Blind.Tiers[0];
+            for (int i = 0; i < Blind.Tiers.Count; i++) if (Blind.Tiers[i].Id == tier) t = Blind.Tiers[i];
+            lblBoxSub.Text = t.Sub;
+            btnBoxShake.Text = boxPick == null ? "摇一摇" : "再摇一次";
+        }
+
+        void DoBox()
+        {
+            PurposeTopic topic = cboBoxCat.SelectedIndex <= 0 ? null : Blind.Topics[cboBoxCat.SelectedIndex - 1];
+            string q = Blind.Query(boxTier, topic, inBoxWish.Text);
+            string kw = Blind.WishKeywords(inBoxWish.Text);
+            lblBoxWishHint.Text = inBoxWish.Text.Trim().Length == 0
+                ? "空着就按用途抽；填了会先把这句拼进真实搜索语句"
+                : (kw != null
+                    ? "会按「" + kw + "」去 GitHub 搜真实仓库"
+                    : "这句没进词表，原样当关键词搜");
+            btnBoxShake.Enabled = false;
+            btnBoxShake.Text = "正在摇…";
+            lblBoxDesc.Text = "正在这个档位的真实搜索结果里挑一个…";
+            lblBoxName.Text = "";
+            lblBoxWhy.Text = "";
+            SetStatus("盲盒：正在搜「" + q + "」");
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                List<Repo> list = GitHubApi.Search(q, "stars", 40, out err);
+                int hid = 0;
+                list = Safe.Filter(list, out hid);
+                Repo pick = null;
+                if (list.Count > 0)
+                {
+                    // 先避开抽过的；都用过了才允许重复
+                    List<Repo> fresh = new List<Repo>();
+                    for (int i = 0; i < list.Count; i++)
+                        if (!boxSeen.Contains(list[i].Full)) fresh.Add(list[i]);
+                    List<Repo> pool = fresh.Count > 0 ? fresh : list;
+                    Random rnd = new Random();
+                    pick = pool[rnd.Next(pool.Count)];
+                }
+                Repo use = pick;
+                string why = use == null ? "" : Blind.Why(boxTier, use);
+                BeginInvoke((Action)delegate
+                {
+                    btnBoxShake.Enabled = true;
+                    btnBoxShake.Text = "再摇一次";
+                    if (use == null)
+                    {
+                        lblBoxName.Text = "这一抽没成";
+                        lblBoxDesc.Text = err != null
+                            ? "取数失败：" + err
+                            : "这个档位这一抽是空的，换个档位或解锁用途再摇一次";
+                        lblBoxWhy.Text = "";
+                        SetStatus("盲盒没抽到，换个档位再试");
+                        return;
+                    }
+                    boxPick = use;
+                    boxSeen.Add(use.Full);
+                    while (boxSeen.Count > 60) boxSeen.RemoveAt(0);
+                    lblBoxName.Text = use.Full;
+                    lblBoxDesc.Text = use.Desc.Length > 0 ? use.Desc : "（这个仓库没写简介）";
+                    lblBoxWhy.Text = why;
+                    ShowDetail(detailBox, use);
+                    TransOne(use, list, detailBox);
+                    Store.Log("box", use.Full, "盲盒 · " + boxTier);
+                    SetStatus("开出 " + use.Full + " · " + why);
+                });
+            });
+        }
+
+        /// <summary>只翻译列表里的一条并刷新详情（没有列表控件可刷，就不碰列表）。</summary>
+        void TransOne(Repo r, List<Repo> owner, DetailPanel dp)
+        {
+            if (!Trans.Ready || !Trans.AutoDesc || transScope == 0) return;
+            if (r == null || r.Desc.Length < 4 || r.DescZh.Length > 0) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string e2, by;
+                string zh = Trans.Do(r.Desc, out e2, out by);
+                if (zh != null && by != null && by.Length > 0) { r.DescZh = zh; r.Translated = true; }
+                BeginInvoke((Action)delegate
+                {
+                    if (dp.Cur != null && dp.Cur.Full == r.Full) dp.ShowRepo(r);
+                });
+            });
+        }
+
+        // ---------------- 猜谜
+
+        void BuildQuizPage(Panel p)
+        {
+            lblQuizInfo.Text = "猜谜：题面是真实仓库的简介，三个选项也都是真实仓库";
+            lblQuizInfo.ForeColor = T.Dim;
+            Put(lblQuizInfo, p, 0, 6, 900, 24);
+
+            Card cq = new Card();
+            cq.Title = "仓库猜谜";
+            Put(cq, p, 0, 40, 1010, 616);
+
+            lblQuizStreak.ForeColor = T.Text;
+            Put(lblQuizStreak, cq, 14, 46, 500, 26, Fs.Title);
+
+            lblQuizDesc.ForeColor = T.Text;
+            lblQuizDesc.Text = "点下面的「开一题」开始";
+            Put(lblQuizDesc, cq, 14, 84, 970, 96);
+
+            for (int i = 0; i < 3; i++)
+            {
+                btnQuizOpts[i].Ghost = true;
+                btnQuizOpts[i].Visible = false;
+                int idx = i;
+                btnQuizOpts[i].Click += delegate { AnswerQuiz(idx); };
+                Put(btnQuizOpts[i], cq, 14, 196 + i * 56, 700, 44);
+            }
+
+            lblQuizResult.ForeColor = T.Dim;
+            Put(lblQuizResult, cq, 14, 372, 970, 80);
+
+            btnQuizNext.Text = "开一题";
+            btnQuizNext.Primary = true;
+            Put(btnQuizNext, cq, 14, 470, 128, 40);
+            btnQuizNext.Click += delegate { DoQuiz(); };
+
+            btnQuizOpen.Text = "看这个仓库";
+            btnQuizOpen.Ghost = true;
+            btnQuizOpen.Visible = false;
+            Put(btnQuizOpen, cq, 154, 470, 128, 40);
+            btnQuizOpen.Click += delegate { if (quizAnswer != null) ShowDetail(detailQuiz, quizAnswer); };
+
+            Put(detailQuiz, p, 1026, 0, 434, 656);
+            BuildDetail(detailQuiz);
+        }
+
+        void DoQuiz()
+        {
+            // 题库：榜单 + 搜索结果里的真实仓库；都不够就现拉一页热门
+            List<Repo> baseList = new List<Repo>();
+            baseList.AddRange(listTrend.Items);
+            baseList.AddRange(listSearch.Items);
+            btnQuizNext.Enabled = false;
+            btnQuizNext.Text = "正在出题…";
+            lblQuizResult.Text = "";
+            btnQuizOpen.Visible = false;
+            for (int i = 0; i < 3; i++) btnQuizOpts[i].Visible = false;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err = null;
+                List<Repo> pool = baseList;
+                if (pool.Count < 3)
+                {
+                    pool = GitHubApi.Search("stars:>2000 pushed:>" + Blind.DaysAgo(120), "stars", 30, out err);
+                }
+                int hid = 0;
+                pool = Safe.Filter(pool, out hid);
+                List<Repo> usable = new List<Repo>();
+                for (int i = 0; i < pool.Count; i++)
+                    if ((pool[i].Desc ?? "").Trim().Length >= 12 && !string.IsNullOrEmpty(pool[i].Full)) usable.Add(pool[i]);
+
+                BeginInvoke((Action)delegate
+                {
+                    btnQuizNext.Enabled = true;
+                    if (usable.Count < 3)
+                    {
+                        btnQuizNext.Text = "开一题";
+                        lblQuizDesc.Text = "题库不够：先把榜单或搜索结果刷出来再玩";
+                        SetStatus(err != null ? "出题失败：" + err : "题库不够，先刷榜单");
+                        return;
+                    }
+                    Random rnd = new Random();
+                    int ai = rnd.Next(usable.Count);
+                    Repo ans = usable[ai];
+                    List<Repo> others = new List<Repo>();
+                    for (int i = 0; i < usable.Count && others.Count < 2; i++)
+                        if (i != ai) others.Add(usable[i]);
+                    others.Add(ans);
+                    // 打乱三个选项的位置，别让正确答案永远在同一个位置
+                    for (int i = others.Count - 1; i > 0; i--)
+                    {
+                        int j = rnd.Next(i + 1);
+                        Repo t = others[i]; others[i] = others[j]; others[j] = t;
+                    }
+                    quizAnswer = ans;
+                    quizOpts = others;
+                    quizAnswered = false;
+                    lblQuizDesc.Text = ans.Desc;
+                    if (ans.Lang.Length > 0) lblQuizDesc.Text += "\r\n语言：" + ans.Lang + " · " + ans.StarsText + " ★";
+                    for (int i = 0; i < 3; i++)
+                    {
+                        btnQuizOpts[i].Visible = true;
+                        btnQuizOpts[i].Primary = false;
+                        btnQuizOpts[i].Text = others[i].Owner + " / " + others[i].Name;
+                    }
+                    btnQuizNext.Text = "下一题";
+                    UpdateQuizStreak();
+                    SetStatus("猜谜：这段简介说的是谁？");
+                });
+            });
+        }
+
+        void AnswerQuiz(int idx)
+        {
+            if (quizAnswered || quizAnswer == null || idx < 0 || idx >= quizOpts.Count) return;
+            quizAnswered = true;
+            bool right = string.Equals(quizOpts[idx].Full, quizAnswer.Full, StringComparison.OrdinalIgnoreCase);
+            if (right) quizStreak++; else quizStreak = 0;
+            if (quizStreak > quizBest) quizBest = quizStreak;
+            for (int i = 0; i < quizOpts.Count; i++)
+                btnQuizOpts[i].Primary = string.Equals(quizOpts[i].Full, quizAnswer.Full, StringComparison.OrdinalIgnoreCase);
+            lblQuizResult.Text = (right ? "对了，连击 " + quizStreak : "答错了 · 连击清零")
+                + "\r\n答案：" + quizAnswer.Full + " · " + quizAnswer.StarsText + " ★";
+            btnQuizOpen.Visible = true;
+            btnQuizNext.Text = "下一题";
+            UpdateQuizStreak();
+            SetStatus(right ? "猜谜：答对，连击 " + quizStreak : "猜谜：答错，答案是 " + quizAnswer.Full);
+        }
+
+        void UpdateQuizStreak()
+        {
+            lblQuizStreak.Text = "连击 " + quizStreak + "　最长 " + quizBest;
+        }
+
+        // ---------------- 擂台
+
+        void BuildArenaPage(Panel p)
+        {
+            lblArenaInfo.Text = "擂台：同一用途下的真实仓库摆一张表，看谁还在维护、谁能装";
+            lblArenaInfo.ForeColor = T.Dim;
+            Put(lblArenaInfo, p, 0, 6, 960, 24);
+
+            Card ca = new Card();
+            ca.Title = "同用途擂台";
+            Put(ca, p, 0, 40, 1010, 616);
+            Put(listArena, ca, 12, 44, 986, 500);
+            listArena.EmptyTitle = "还没有对手";
+            listArena.EmptyHint = "从盲盒卡上的「同用途擂台」，或专题入口的「擂台」进来";
+            btnArenaAll.Text = "一键把全部最新版排队下载";
+            btnArenaAll.Ghost = true;
+            Put(btnArenaAll, ca, 12, 556, 986, 44);
+            btnArenaAll.Click += delegate { ArenaDownloadAll(); };
+
+            Put(detailArena, p, 1026, 0, 434, 656);
+            BuildDetail(detailArena);
+        }
+
+        void DoArena(PurposeTopic topic, string title)
+        {
+            arenaQuery = topic != null ? topic.Query : "apk stars:200..30000";
+            arenaTitle = title.Length > 0 ? title : (topic != null ? topic.Title : "同类擂台");
+            lblArenaInfo.Text = "擂台：" + arenaTitle + " · 按星标排，同一用途下的真实仓库";
+            listArena.EmptyTitle = "正在拉擂台对手…";
+            listArena.EmptyHint = "";
+            listArena.SetItems(new List<Repo>());
+            SetStatus("正在把这个用途下的仓库拉出来…");
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string err;
+                List<Repo> list = GitHubApi.Search(arenaQuery, "stars", 20, out err);
+                int hid = 0;
+                list = Safe.Filter(list, out hid);
+                while (list.Count > 6) list.RemoveAt(list.Count - 1);
+                BeginInvoke((Action)delegate
+                {
+                    if (list.Count == 0)
+                    {
+                        listArena.EmptyTitle = "这个用途没搜到活的仓库";
+                        listArena.EmptyHint = err != null ? err : "换个用途再试";
+                        lblArenaInfo.Text = "擂台：" + arenaTitle + (err != null ? " · 取数失败：" + err : "");
+                        SetStatus("擂台没拉到");
+                        return;
+                    }
+                    listArena.SetItems(list);
+                    lblArenaInfo.Text = "擂台：" + arenaTitle + " · " + list.Count + " 个对手（按星标）";
+                    SetStatus("擂台就绪：点一行看详情，或一键排队下载");
+                    ShowDetail(detailArena, list[0]);
+                    TranslateAsync(list, listArena, detailArena);
+                });
+            });
+        }
+
+        void ArenaDownloadAll()
+        {
+            List<Repo> list = new List<Repo>(listArena.Items);
+            if (list.Count == 0) { SetStatus("擂台上还没有可下的"); return; }
+            for (int i = 0; i < list.Count; i++) GoDownload(list[i]);
+            SetStatus("已把 " + list.Count + " 个仓库的最新版排进下载，没带安装包的会单独提示");
         }
 
         void BuildFavPage(Panel p)
