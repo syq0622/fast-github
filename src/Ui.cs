@@ -1308,6 +1308,7 @@ namespace FastGet
             ForeColor = T.Text;
             Font = T.Ui;
             if (pageHost != null) pageHost.BackColor = T.Bg;
+            if (pgFav != null) pgFav.BackColor = T.Bg;
             for (int i = 0; i < pages.Length; i++) if (pages[i] != null) pages[i].BackColor = T.Bg;
             for (int i = 0; i < items.Count; i++)
             {
@@ -1398,6 +1399,16 @@ namespace FastGet
         Panel pageHost = new Panel();
         Panel[] pages = new Panel[5];
 
+        // 4 个入口：发现 / 下载 / 收藏 / 我的（设置是「我的」里的二级页）
+        Panel pgFav = new Panel();
+        RepoList listFav = new RepoList();
+        DetailPanel detailFav = new DetailPanel();
+        FlatBtn btnDiscSearch = new FlatBtn();   // 发现页内的「搜索 / 榜单」切换
+        FlatBtn btnDiscTrend = new FlatBtn();
+        int discoverMode = 0;                    // 0 = 搜索，1 = 榜单（默认落榜单，和安卓一致）
+        RepoList actList;                        // 当前正在交互的列表，避免每加一个列表就加一个 bool
+        DetailPanel actDetail;
+
         Label lblSearchInfo = new Label();
         Sel cboSort = new Sel();
         FlatCheck chkFav = new FlatCheck();
@@ -1482,6 +1493,8 @@ namespace FastGet
         Label lblStatDown = new Label();
         Label lblStatView = new Label();
         Label lblStatSearch = new Label();
+        FlatBtn btnOpenSettings = new FlatBtn();
+        FlatBtn btnSetBack = new FlatBtn();
         FlatBtn btnGoSearch = new FlatBtn();
         FlatBtn btnGoTrend = new FlatBtn();
         FlatBtn btnGoDown = new FlatBtn();
@@ -1540,6 +1553,7 @@ namespace FastGet
         string sFull = "", sSort = "stars";
         int sPage = 0;
         bool sEnd, sBusy;
+        bool pendingTrend;   // 窗口还没显示时先记下来，Shown 之后再拉榜单
         bool trendSender;
 
         public MainForm() : this(null) { }
@@ -1571,6 +1585,7 @@ namespace FastGet
             SetupTray();
             StartWatch();
             Shown += delegate { ApplyTheme(); };
+            Shown += delegate { if (pendingTrend) { pendingTrend = false; DoTrend(); } };
 
             if (!string.IsNullOrEmpty(initUrl))
             {
@@ -1578,7 +1593,7 @@ namespace FastGet
                 SelectTab(2);
                 Shown += delegate { ParseAsync(); };
             }
-            else SelectTab(0);
+            else SelectTab(1);
 
             string autoQ = Environment.GetEnvironmentVariable("FG_Q");
             if (!string.IsNullOrEmpty(autoQ))
@@ -1875,7 +1890,7 @@ namespace FastGet
             btnTheme.Ghost = true;
             Put(btnTheme, null, 1404, 20, 44, 36, Fs.Title);
 
-            tabs.Items = new string[] { "搜索", "排行榜", "下载", "我的", "设置" };
+            tabs.Items = new string[] { "发现", "下载", "收藏", "我的" };
             tabs.SetBounds(S(20), S(76), S(1460), S(42));
             Controls.Add(tabs);
 
@@ -1892,11 +1907,29 @@ namespace FastGet
                 pageHost.Controls.Add(p);
             }
 
+            pgFav.BackColor = T.Bg;
+            pgFav.Dock = DockStyle.Fill;
+            pgFav.Visible = false;
+            pageHost.Controls.Add(pgFav);
+
             BuildSearchPage(pages[0]);
             BuildTrendPage(pages[1]);
             BuildDownloadPage(pages[2]);
             BuildMinePage(pages[3]);
             BuildSettingsPage(pages[4]);
+            BuildFavPage(pgFav);
+
+            // 发现页顶部的「搜索 / 榜单」切换：放在页签条右侧留白里，只在这页显示
+            btnDiscSearch.Text = "搜索";
+            btnDiscSearch.Ghost = true;
+            Put(btnDiscSearch, null, 500, 82, 86, 30);
+            btnDiscTrend.Text = "榜单";
+            btnDiscTrend.Ghost = true;
+            Put(btnDiscTrend, null, 592, 82, 86, 30);
+            btnDiscSearch.Click += delegate { SelectTab(0); };
+            btnDiscTrend.Click += delegate { SelectTab(1); };
+            btnDiscSearch.BringToFront();
+            btnDiscTrend.BringToFront();
 
             lblStatus.Text = "就绪";
             lblStatus.ForeColor = T.Dim2;
@@ -2212,6 +2245,10 @@ namespace FastGet
             Put(on, co, 20, 186, 504, 40, Fs.Small);
             btnUpdate.Text = "检查全部更新";
             Put(btnUpdate, co, 20, 236, 164, 34);
+            // 设置不再是页签，收进「我的」：一个入口，进去是二级页
+            btnOpenSettings.Text = "设置 ▸";
+            btnOpenSettings.Ghost = true;
+            Put(btnOpenSettings, co, 196, 236, 120, 34);
 
             Card cq = new Card();
             cq.Title = "快捷入口";
@@ -2354,9 +2391,15 @@ namespace FastGet
             chkClip.Text = "监听剪贴板";
             Put(chkClip, c4, 574, 84, 132, 26);
 
-            lblAbout.Text = AppInfo.Title + "　一键诊断 · README 渲染 · 更新检查 · 主题/强调色/字号";
+            lblAbout.Text = AppInfo.Title + "　一键诊断 · README 渲染 · 更新检查";
             lblAbout.ForeColor = T.Dim2;
-            Put(lblAbout, c4, 716, 80, 320, 40, Fs.Small);
+            Put(lblAbout, c4, 716, 82, 236, 40, Fs.Small);
+
+            // 设置现在是「我的」里的二级页，给一颗返回，退路清楚
+            btnSetBack.Text = "‹ 返回我的";
+            btnSetBack.Ghost = true;
+            Put(btnSetBack, c4, 952, 80, 84, 34);
+            btnSetBack.Click += delegate { SelectTab(3); };
 
             Card c6 = new Card();
             c6.Title = "内容安全";
@@ -2406,9 +2449,10 @@ namespace FastGet
         // ==================== 事件 ====================
         void Wire()
         {
-            tabs.Changed += delegate { SelectTab(tabs.Selected); };
+            tabs.Changed += delegate { OnTab(tabs.Selected); };
             btnSearch.Click += delegate { DoSearch(); };
             btnMore.Click += delegate { LoadSearchPage(false); };
+            btnOpenSettings.Click += delegate { SelectTab(4); };
             inSearch.Box.KeyDown += delegate (object o, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DoSearch(); }
@@ -2448,9 +2492,11 @@ namespace FastGet
 
             listSearch.SelectChanged += delegate { ShowDetail(detailSearch, listSearch.Current); };
             listTrend.SelectChanged += delegate { ShowDetail(detailTrend, listTrend.Current); };
+            listFav.SelectChanged += delegate { ShowDetail(detailFav, listFav.Current); };
 
             HookDetail(detailSearch);
             HookDetail(detailTrend);
+            HookDetail(detailFav);
 
             btnPaste.Click += delegate { try { if (Clipboard.ContainsText()) inUrl.Text = Clipboard.GetText().Trim(); } catch { } };
             btnParse.Click += delegate { ParseAsync(); };
@@ -2550,14 +2596,15 @@ namespace FastGet
 
         void HookList()
         {
-            listSearch.ItemAction += delegate (int i, string a) { trendSender = false; RowAction(i, a); };
-            listTrend.ItemAction += delegate (int i, string a) { trendSender = true; RowAction(i, a); };
+            listSearch.ItemAction += delegate (int i, string a) { actList = listSearch; actDetail = detailSearch; RowAction(i, a); };
+            listTrend.ItemAction += delegate (int i, string a) { actList = listTrend; actDetail = detailTrend; RowAction(i, a); };
+            listFav.ItemAction += delegate (int i, string a) { actList = listFav; actDetail = detailFav; RowAction(i, a); };
         }
 
         void RowAction(int idx, string act)
         {
-            RepoList list = trendSender ? listTrend : listSearch;
-            DetailPanel dp = trendSender ? detailTrend : detailSearch;
+            RepoList list = actList ?? listSearch;
+            DetailPanel dp = actDetail ?? detailSearch;
             if (idx < 0 || idx >= list.Items.Count) return;
             Repo r = list.Items[idx];
             list.Selected = idx;
@@ -2571,6 +2618,8 @@ namespace FastGet
             {
                 Store.ToggleFav(r.Full);
                 list.Invalidate();
+                // 收藏页里取消收藏：留一条已经不是收藏的记录很怪，直接摘掉
+                if (list == listFav && !Store.IsFav(r.Full)) { LoadFavTab(); return; }
                 dp.BtnFav.Text = Store.IsFav(r.Full) ? "★ 已收藏" : "☆ 收藏";
                 SetStatus(Store.IsFav(r.Full) ? "已收藏 " + r.Full : "已取消收藏 " + r.Full);
             }
@@ -2596,7 +2645,7 @@ namespace FastGet
                 if (d.Cur == null) return;
                 Repo cur = d.Cur;
                 Safe.BlockRepo(cur.Full);
-                RepoList target = (d == detailTrend) ? listTrend : listSearch;
+                RepoList target = d == detailTrend ? listTrend : (d == detailFav ? listFav : listSearch);
                 List<Repo> rest = new List<Repo>();
                 for (int i = 0; i < target.Items.Count; i++)
                 {
@@ -2901,13 +2950,109 @@ namespace FastGet
             lblQuota.Text = "本月 DeepL 已用额度见下方，目标语言 " + cboTarget.Cur + lq + bd;
         }
 
+        // 入口页签（0 发现 / 1 下载 / 2 收藏 / 3 我的）→ 内部页面
+        void OnTab(int tab)
+        {
+            if (tab == 0) SelectTab(discoverMode == 0 ? 0 : 1);
+            else if (tab == 1) SelectTab(2);
+            else if (tab == 2) ShowFavTab();
+            else SelectTab(3);
+        }
+
+        // 内部页面：0 搜索 1 榜单 2 下载 3 我的 4 设置（设置是「我的」的二级页）
         void SelectTab(int idx)
         {
-            tabs.Selected = idx;
-            for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == idx;
-            if (idx == 1 && listTrend.Items.Count == 0) DoTrend();
+            if (idx < 0 || idx > 4) return;
+            if (idx <= 1) discoverMode = idx;
+            pages[0].Visible = idx == 0;
+            pages[1].Visible = idx == 1;
+            pages[2].Visible = idx == 2;
+            pages[3].Visible = idx == 3;
+            pages[4].Visible = idx == 4;
+            pgFav.Visible = false;
+            int tab = idx <= 1 ? 0 : (idx == 2 ? 1 : 3);
+            tabs.Selected = tab;
+            tabs.Invalidate();
+            RefreshDiscoverSwitch();
+            if (idx == 1 && listTrend.Items.Count == 0)
+            {
+                // 启动就落榜单页时窗口句柄还没建好，这里直接发请求会在后台线程 BeginInvoke 抛异常
+                if (IsHandleCreated) DoTrend();
+                else pendingTrend = true;
+            }
             if (idx == 3) RefreshMine();
             if (idx == 4) UpdateQuotaLine();
+        }
+
+        void ShowFavTab()
+        {
+            for (int i = 0; i < pages.Length; i++) pages[i].Visible = false;
+            pgFav.Visible = true;
+            tabs.Selected = 2;
+            tabs.Invalidate();
+            RefreshDiscoverSwitch();
+            LoadFavTab();
+        }
+
+        // 「搜索 / 榜单」两颗小按钮：只有停在发现页时才显示，当前那个高亮
+        void RefreshDiscoverSwitch()
+        {
+            bool on = !pgFav.Visible && (pages[0].Visible || pages[1].Visible);
+            btnDiscSearch.Visible = on;
+            btnDiscTrend.Visible = on;
+            btnDiscSearch.Primary = on && discoverMode == 0;
+            btnDiscTrend.Primary = on && discoverMode == 1;
+        }
+
+        void BuildFavPage(Panel p)
+        {
+            Card cf = new Card();
+            cf.Title = "收藏";
+            Put(cf, p, 0, 0, 1010, 616);
+            Put(listFav, cf, 12, 44, 986, 556);
+            listFav.EmptyTitle = "还没有收藏";
+            listFav.EmptyHint = "在搜索结果或榜单里点 ☆ 收藏，就会出现在这里";
+            Put(detailFav, p, 1026, 0, 434, 656);
+            BuildDetail(detailFav);
+        }
+
+        // 收藏列表的数据源：以前只有搜索页「只看收藏」用得到，现在收藏页也用同一份
+        List<Repo> FavRepos(string keyword)
+        {
+            List<string> favs = Store.LoadList(Store.FavPath);
+            List<Repo> list = new List<Repo>();
+            for (int i = 0; i < favs.Count; i++)
+            {
+                string f = favs[i];
+                int slash = f.IndexOf('/');
+                if (slash <= 0) continue;
+                if (keyword.Length > 0 && f.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                Repo r = new Repo();
+                r.Full = f;
+                r.Owner = f.Substring(0, slash);
+                r.Name = f.Substring(slash + 1);
+                r.Url = "https://github.com/" + f;
+                r.Desc = "（收藏项，选中后会加载真实信息）";
+                list.Add(r);
+            }
+            return list;
+        }
+
+        void LoadFavTab()
+        {
+            List<Repo> list = FavRepos("");
+            listFav.SetItems(list);
+            if (list.Count > 0)
+            {
+                ShowDetail(detailFav, list[0]);
+                TranslateAsync(list, listFav, detailFav);
+                SetStatus("收藏 " + list.Count + " 个，点一行看详情");
+            }
+            else
+            {
+                detailFav.Clear();
+                SetStatus("收藏是空的：在列表里点 ☆ 就能存下来");
+            }
         }
 
         // ==================== 搜索 / 排行 ====================
@@ -3113,22 +3258,7 @@ namespace FastGet
 
         void ShowFavorites(string keyword)
         {
-            List<string> favs = Store.LoadList(Store.FavPath);
-            List<Repo> list = new List<Repo>();
-            for (int i = 0; i < favs.Count; i++)
-            {
-                string f = favs[i];
-                int slash = f.IndexOf('/');
-                if (slash <= 0) continue;
-                if (keyword.Length > 0 && f.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                Repo r = new Repo();
-                r.Full = f;
-                r.Owner = f.Substring(0, slash);
-                r.Name = f.Substring(slash + 1);
-                r.Url = "https://github.com/" + f;
-                r.Desc = "（收藏项，选中后会加载真实信息）";
-                list.Add(r);
-            }
+            List<Repo> list = FavRepos(keyword);
             // 收藏夹不是搜索结果，别让「加载更多」还挂在那儿（点了会继续翻上一次的搜索）
             sRaw.Clear(); sPage = 0; sEnd = true; sFull = ""; sBusy = false;
             btnMore.Visible = false;
@@ -3229,7 +3359,7 @@ namespace FastGet
             if (r.Stars == 0 && r.Desc.Length == 0 && r.DescZh.Length == 0)
             {
                 string full = r.Full;
-                RepoList target = (d == detailTrend) ? listTrend : listSearch;
+                RepoList target = d == detailTrend ? listTrend : (d == detailFav ? listFav : listSearch);
                 ThreadPool.QueueUserWorkItem(delegate
                 {
                     string err;
