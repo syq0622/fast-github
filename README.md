@@ -1,4 +1,4 @@
-# 极速 GitHub（FastGitHub）
+﻿# 极速 GitHub（FastGitHub）
 
 ![version](https://img.shields.io/github/v/release/syq0622/fast-github?label=version&color=00b3a4)
 ![downloads](https://img.shields.io/github/downloads/syq0622/fast-github/total?label=downloads&color=00b3a4)
@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1
 ```
 
 产物在 `dist\`：免安装 exe、免安装 zip、安装版 setup。脚本用系统自带的 `csc.exe` 编译，不需要 Visual Studio。
-版本号用参数指定，会同时决定产物文件名和安装器里显示的版本：`build\build.ps1 -Version 4.7.2`。
+版本号用参数指定，会同时决定产物文件名和安装器里显示的版本：`build\build.ps1 -Version 5.0.0`。
 
 ### 自动发布（GitHub Actions）
 

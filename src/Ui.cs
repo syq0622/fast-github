@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -1534,6 +1534,12 @@ namespace FastGet
         string initUrl;
         string currentQuery = "";
         int pageSize = 25;
+        // 搜索分页：sRaw 存原始结果（未过滤），界面上显示的永远是过滤后的视图
+        FlatBtn btnMore = new FlatBtn();
+        List<Repo> sRaw = new List<Repo>();
+        string sFull = "", sSort = "stars";
+        int sPage = 0;
+        bool sEnd, sBusy;
         bool trendSender;
 
         public MainForm() : this(null) { }
@@ -1937,7 +1943,11 @@ namespace FastGet
             Card cl = new Card();
             cl.Title = "搜索结果";
             Put(cl, p, 0, 40, 1010, 616);
-            Put(listSearch, cl, 12, 44, 986, 556);
+            Put(listSearch, cl, 12, 44, 986, 512);
+            btnMore.Ghost = true;
+            btnMore.Text = "加载更多";
+            btnMore.Visible = false;
+            Put(btnMore, cl, 12, 560, 986, 40);
             listSearch.EmptyTitle = "搜点什么吧";
             listSearch.EmptyHint = "输入关键词回车，或试试  clash · obsidian · ffmpeg · 直播源";
             Put(detailSearch, p, 1026, 0, 434, 656);
@@ -1954,7 +1964,7 @@ namespace FastGet
             cboLang.SelectedIndex = 0;
             Put(cboLang, p, 546, 2, 160, 28);
 
-            cboSince.AddItems(new string[] { "今日", "本周", "本月", "新晋", "刚更新" });
+            cboSince.AddItems(new string[] { "今日", "本周", "本月", "全年", "新晋", "刚更新" });
             cboSince.SelectedIndex = 1;
             Put(cboSince, p, 716, 2, 108, 28);
 
@@ -2398,6 +2408,7 @@ namespace FastGet
         {
             tabs.Changed += delegate { SelectTab(tabs.Selected); };
             btnSearch.Click += delegate { DoSearch(); };
+            btnMore.Click += delegate { LoadSearchPage(false); };
             inSearch.Box.KeyDown += delegate (object o, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DoSearch(); }
@@ -2939,45 +2950,88 @@ namespace FastGet
             if (chkFav.Checked) { ShowFavorites(q); return; }
             Store.Log("search", q, FilterText().Length > 0 ? ("关键词搜索 · " + FilterText()) : "关键词搜索");
 
-            string full = q + FilterQuery();
+            // 关键词和筛选拼成一次「真正发出去的查询」并记住：
+            // 翻第二页时如果拿界面上的原始关键词重新拼，等于又搜了一次，页码和结果都对不上
+            sFull = q + FilterQuery();
+            sSort = cboSort.SelectedIndex == 1 ? "updated" : "stars";
+            sPage = 0;
+            sEnd = false;
+            sRaw.Clear();
             SetStatus("正在搜索 “" + q + "”" + (FilterText().Length > 0 ? "（筛选：" + FilterText() + "）" : "") + "…");
             lblSearchInfo.Text = "搜索中…";
-            string sort = cboSort.SelectedIndex == 1 ? "updated" : "stars";
+            LoadSearchPage(true);
+        }
 
+        // 取下一页搜索结果（first=true 表示新的一次搜索，要把之前的清掉）
+        void LoadSearchPage(bool first)
+        {
+            if (sBusy) return;
+            if (!first && (sEnd || sFull.Length == 0)) return;
+            sBusy = true;
+            btnMore.Visible = false;
+            string full = sFull, sort = sSort;
+            int want = sPage + 1;
+            int capPages = pageSize > 0 ? (1000 / pageSize) : 20;
+            if (want > capPages) { sBusy = false; sEnd = true; RenderSearch(null, true); return; }
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string err;
-                List<Repo> list = GitHubApi.Search(full, sort, pageSize, out err);
-                int hid = 0;
-                list = Safe.Filter(list, out hid);
-                int qhid = 0;
-                if (fQuality != "全部")
-                {
-                    List<Repo> keep = new List<Repo>();
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        if (Health.Pass(list[i], fQuality)) keep.Add(list[i]);
-                        else qhid++;
-                    }
-                    list = keep;
-                }
+                List<Repo> list = GitHubApi.Search(full, sort, pageSize, want, out err);
                 BeginInvoke((Action)delegate
                 {
-                    listSearch.SetItems(list);
-                    string ft = FilterText();
-                    string tip = (hid > 0 ? ("　已过滤 " + hid + " 条") : "")
-                        + (qhid > 0 ? ("　" + fQuality + "少 " + qhid + " 条") : "");
-                    lblSearchInfo.Text = list.Count == 0
-                        ? ("没搜到" + (err != null ? "：" + err : "") + (ft.Length > 0 ? "（当前筛选：" + ft + "）" : "") + tip)
-                        : ("找到 " + list.Count + " 个结果" + (ft.Length > 0 ? "　筛选：" + ft : "") + tip + (err != null ? "（" + err + "）" : ""));
-                    SetStatus(list.Count > 0 ? "共 " + list.Count + " 个结果，点任意一行看详情" : "没搜到，换个关键词或放宽筛选（英文更容易搜到）");
-                    if (list.Count > 0)
+                    sBusy = false;
+                    sPage = want;
+                    if (first) sRaw.Clear();
+                    for (int i = 0; i < list.Count; i++)
                     {
-                        ShowDetail(detailSearch, list[0]);
-                        TranslateAsync(list, listSearch, detailSearch);
+                        bool dup = false;
+                        for (int k = 0; k < sRaw.Count; k++)
+                            if (string.Equals(sRaw[k].Full, list[i].Full, StringComparison.OrdinalIgnoreCase)) { dup = true; break; }
+                        if (!dup) sRaw.Add(list[i]);
                     }
+                    // 拿回来不足一页、或者出错，就是到底了（不再给一个点了没反应的按钮）
+                    sEnd = err != null || list.Count < pageSize;
+                    RenderSearch(err, first);
                 });
             });
+        }
+
+        // 把 sRaw 过滤成界面上真正显示的那批，同时把口径数字写清楚
+        void RenderSearch(string err, bool first)
+        {
+            int hid = 0;
+            List<Repo> list = Safe.Filter(sRaw, out hid);
+            int qhid = 0;
+            if (fQuality != "全部")
+            {
+                List<Repo> keep = new List<Repo>();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (Health.Pass(list[i], fQuality)) keep.Add(list[i]);
+                    else qhid++;
+                }
+                list = keep;
+            }
+            listSearch.SetItems(list);
+            string ft = FilterText();
+            string tip = (hid > 0 ? ("　屏蔽规则挡了 " + hid + " 条") : "")
+                + (qhid > 0 ? ("　" + fQuality + "少 " + qhid + " 条") : "");
+            string more = (sRaw.Count >= pageSize && !sEnd) ? "（已取回 " + sRaw.Count + " 条，可继续加载）" : "";
+            lblSearchInfo.Text = list.Count == 0
+                ? ("没搜到" + (err != null ? "：" + err : "") + (ft.Length > 0 ? "（当前筛选：" + ft + "）" : "") + tip)
+                : ("找到 " + list.Count + " 个结果" + (ft.Length > 0 ? "　筛选：" + ft : "") + tip + more
+                    + (err != null ? "（" + err + "）" : ""));
+            SetStatus(list.Count > 0 ? "共 " + list.Count + " 个结果，点任意一行看详情" : "没搜到，换个关键词或放宽筛选（英文更容易搜到）");
+            btnMore.Visible = list.Count > 0 && !sEnd;
+            btnMore.Enabled = btnMore.Visible;
+            btnMore.Text = sEnd ? "到底了" : ("加载更多 · 已取回 " + sRaw.Count + " 条");
+            if (list.Count == 0) return;
+            if (first)
+            {
+                ShowDetail(detailSearch, list[0]);
+                TranslateAsync(list, listSearch, detailSearch);
+            }
+            else TranslateAsync(list, listSearch, detailSearch);
         }
 
         // 平替：同语言 + 星标同量级（1/3 ~ 3 倍），把当前仓库自己剔掉
@@ -2990,6 +3044,9 @@ namespace FastGet
             if (chkFav.Checked) chkFav.Checked = false;
             inSearch.Text = q;
             currentQuery = q;
+            // 平替是另一批查询，把搜索分页状态清掉，不然「加载更多」会把平替列表接上原来的页码
+            sRaw.Clear(); sPage = 0; sEnd = true; sFull = ""; sBusy = false;
+            btnMore.Visible = false;
             SetStatus("正在找平替：同语言 · 星标 " + lo + "–" + hi + "…");
             lblSearchInfo.Text = "平替候选：同语言 · 星标 " + lo + "–" + hi;
             ThreadPool.QueueUserWorkItem(delegate
@@ -3072,6 +3129,9 @@ namespace FastGet
                 r.Desc = "（收藏项，选中后会加载真实信息）";
                 list.Add(r);
             }
+            // 收藏夹不是搜索结果，别让「加载更多」还挂在那儿（点了会继续翻上一次的搜索）
+            sRaw.Clear(); sPage = 0; sEnd = true; sFull = ""; sBusy = false;
+            btnMore.Visible = false;
             listSearch.SetItems(list);
             lblSearchInfo.Text = "收藏夹 " + list.Count + " 个";
             SetStatus(list.Count == 0 ? "收藏夹是空的" : "点一行即自动加载详情");
@@ -3103,8 +3163,11 @@ namespace FastGet
             {
                 case 0: since = "daily"; break;
                 case 2: since = "monthly"; break;
-                case 3: since = "new"; break;
-                case 4: since = "pushed"; break;
+                // 「全年」按总星标排（近一年有推送），和「刚更新」区分开：
+                // 两个都按最近推送排的话，前几名会一模一样
+                case 3: since = "yearly"; break;
+                case 4: since = "new"; break;
+                case 5: since = "pushed"; break;
                 default: since = "weekly"; break;
             }
             lblTrendInfo.Text = "正在拉取热门榜…";
@@ -3119,7 +3182,7 @@ namespace FastGet
                 BeginInvoke((Action)delegate
                 {
                     listTrend.SetItems(list);
-                    string tip = hid > 0 ? ("　已过滤 " + hid + " 条") : "";
+                    string tip = hid > 0 ? ("　屏蔽规则挡了 " + hid + " 条") : "";
                     lblTrendInfo.Text = list.Count == 0
                         ? ("榜单读取失败" + (err != null ? "：" + err : "") + tip)
                         : ((lang.Length == 0 ? "全部语言" : lang) + " · " + cboSince.Cur + "热门 " + list.Count + " 个" + tip);
@@ -3417,8 +3480,15 @@ namespace FastGet
             Trans.LowQuotaSwitch = chkLowQuota.Checked;
             transScope = cboScope.SelectedIndex < 0 ? 1 : cboScope.SelectedIndex;
             NetSetup.ProxyUrl = inProxy.Text.Trim();
-            Safe.On = chkSafe.Checked;
             Safe.Words = inSafeWords.Text.Trim();
+            // 开关关着却存了一堆屏蔽词，等于白存：顺手把过滤打开并说明
+            if (!chkSafe.Checked && Safe.Words.Length > 0)
+            {
+                chkSafe.Checked = true;
+                SaveCfg();
+                SetStatus("已保存，并顺手打开了内容过滤（存了屏蔽词，不开过滤就不会生效）");
+            }
+            Safe.On = chkSafe.Checked;
             GitHubApi.Token = inToken.Text.Trim();
             GhAccount.Token = GitHubApi.Token;
             if (GhAccount.Login.Length > 0 && GitHubApi.Token.Length < 10) GhAccount.Login = "";

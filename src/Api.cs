@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -256,9 +256,17 @@ namespace FastGet
 
         public static List<Repo> Search(string query, string sort, int perPage, out string err)
         {
+            return Search(query, sort, perPage, 1, out err);
+        }
+
+        // 带页码：搜索结果最多给前 1000 条（GitHub 上限），所以 page 超过 1000/perPage 就没意义了
+        public static List<Repo> Search(string query, string sort, int perPage, int page, out string err)
+        {
             err = null;
+            if (page < 1) page = 1;
             string url = "https://api.github.com/search/repositories?q=" + Uri.EscapeDataString(query)
-                + "&sort=" + sort + "&order=desc&per_page=" + perPage.ToString();
+                + "&sort=" + sort + "&order=desc&per_page=" + perPage.ToString()
+                + "&page=" + page.ToString();
             try
             {
                 string json = Hx.Get(url, Token, 25000);
@@ -366,6 +374,13 @@ namespace FastGet
                 // 刚更新：近 7 天有推送的高星仓库，按最近推送排
                 q = "stars:>100 pushed:>" + DateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd");
                 sort = "updated";
+            }
+            else if (since == "yearly")
+            {
+                // 全年：近一年有推送的高星仓库，按「总星标」排。
+                // 以前和「刚更新」都走 sort=updated，前几名一字不差
+                q = "stars:>5000 pushed:>" + DateTime.UtcNow.AddDays(-365).ToString("yyyy-MM-dd");
+                sort = "stars";
             }
             else
             {
@@ -713,6 +728,14 @@ namespace FastGet
                 List<string> l = new List<string>();
                 if (File.Exists(HistPath)) l.AddRange(File.ReadAllLines(HistPath, Encoding.UTF8));
                 if (l.Count > 0 && l[0] == line) return;
+                // 去重按「事件 + 对象」：整行带分钟级时间戳，同一个词过几分钟再搜一次就多一条，
+                // 记录里全是重复的同名条目
+                string key = kind + "\t" + (a == null ? "" : a.Replace("\t", " "));
+                for (int i = l.Count - 1; i >= 0; i--)
+                {
+                    string[] p = l[i].Split('\t');
+                    if (p.Length >= 3 && (p[1] + "\t" + p[2]) == key) l.RemoveAt(i);
+                }
                 l.Insert(0, line);
                 if (l.Count > 500) l.RemoveRange(500, l.Count - 500);
                 File.WriteAllLines(HistPath, l.ToArray(), Encoding.UTF8);
