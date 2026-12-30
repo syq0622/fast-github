@@ -3286,6 +3286,8 @@ namespace FastGet
 
             for (int i = 0; i < 3; i++)
             {
+                // 数组只创建了壳，三个按钮本身必须逐个 new；否则启动构建猜谜页时直接空引用崩溃
+                if (btnQuizOpts[i] == null) btnQuizOpts[i] = new FlatBtn();
                 btnQuizOpts[i].Ghost = true;
                 btnQuizOpts[i].Visible = false;
                 int idx = i;
