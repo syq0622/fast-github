@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -253,6 +253,17 @@ namespace FastGet
         public string ProxyUrl;
 
         public long Size = -1;
+
+        class ChanInfo
+        {
+            public string Url;
+            public long Size = -1;
+            public bool Range;
+            public double Kbps;
+        }
+        readonly List<ChanInfo> chans = new List<ChanInfo>();
+        static readonly Random rnd = new Random();
+
         public volatile bool Stop;
         public volatile bool Pause;
         public bool SingleMode;
@@ -285,6 +296,7 @@ namespace FastGet
         }
 
         public int SegCount { get { lock (segLock) { return segs.Count; } } }
+        public int RangeSourceCount;
         public int DoneCount
         {
             get
@@ -300,14 +312,35 @@ namespace FastGet
             string dir = Path.GetDirectoryName(SavePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
-            if (Size <= 0) Size = DetectSize();
+            // 以前只顺序问第一个源：它不支持 Range 时（不少公共镜像会忽略 Range、直接回 200 整包），
+            // 整个下载就被钉成单连接，哪怕后面的镜像支持多路分片也用不上。现在并发探所有源。
+            ProbeSources();
+            List<ChanInfo> rangeChans = chans.FindAll(c => c.Range && c.Size > 0);
+            RangeSourceCount = rangeChans.Count;
 
-            // 拿不到文件大小（比如 chunked 传输）：退化成单连接顺序下载，边下边写
             if (Size <= 0)
             {
-                Size = -1;
+                if (rangeChans.Count > 0)
+                {
+                    List<double> ss = new List<double>();
+                    foreach (ChanInfo c in rangeChans) ss.Add(c.Size);
+                    ss.Sort();
+                    Size = (long)ss[ss.Count / 2];
+                }
+                else
+                {
+                    ChanInfo any = chans.Find(c => c.Size > 0);
+                    if (any != null) Size = any.Size;
+                    else Size = DetectSize();
+                }
+            }
+
+            // 没有任何一个源支持分片：才退化成单连接顺序下载，边下边写
+            if (Size <= 0 || rangeChans.Count == 0)
+            {
                 SingleMode = true;
-                segs.Add(new Seg { Start = 0, End = -1 });
+                if (Size <= 0) Size = -1;
+                segs.Add(new Seg { Start = 0, End = Size > 0 ? Size - 1 : -1 });
                 fs = new FileStream(PartPath, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 16);
                 return;
             }
@@ -339,6 +372,122 @@ namespace FastGet
             {
                 LoadState();
             }
+        }
+
+        void ProbeSources()
+        {
+            chans.Clear();
+            if (Sources.Count == 0) return;
+            Thread[] ts = new Thread[Sources.Count];
+            for (int i = 0; i < Sources.Count; i++)
+            {
+                string url = Sources[i];
+                ts[i] = new Thread(delegate() { ProbeOne(url); });
+                ts[i].IsBackground = true;
+                ts[i].Start();
+            }
+            foreach (Thread t in ts)
+            {
+                try { if (!t.Join(7000)) { try { t.Abort(); } catch { } } } catch { }
+            }
+        }
+
+        void ProbeOne(string url)
+        {
+            HttpWebRequest req = null;
+            try
+            {
+                req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FastGet/1.0";
+                req.Timeout = 6000;
+                req.ReadWriteTimeout = 6000;
+                req.Headers.Add("Accept-Encoding", "identity");
+                req.AddRange(0, 1048575);
+                req.Proxy = NetSetup.Make(ProxyUrl);
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    if (NetSetup.IsHtmlError(resp, url)) return;
+                    ChanInfo ci = new ChanInfo { Url = url };
+                    string cr = resp.Headers["Content-Range"];
+                    long tot = -1;
+                    if (!string.IsNullOrEmpty(cr))
+                    {
+                        int k = cr.LastIndexOf('/');
+                        if (k > 0) long.TryParse(cr.Substring(k + 1).Trim(), out tot);
+                    }
+                    if (resp.StatusCode == HttpStatusCode.PartialContent && tot > 0)
+                    {
+                        ci.Range = true;
+                        ci.Size = tot;
+                    }
+                    else if (resp.StatusCode == HttpStatusCode.OK && resp.ContentLength > 0)
+                    {
+                        ci.Range = false;
+                        ci.Size = resp.ContentLength;
+                    }
+                    else if (tot > 0)
+                    {
+                        ci.Range = true;
+                        ci.Size = tot;
+                    }
+
+                    using (Stream rs = resp.GetResponseStream())
+                    {
+                        byte[] buf = new byte[65536];
+                        Stopwatch sw = Stopwatch.StartNew();
+                        long got = 0;
+                        while (sw.ElapsedMilliseconds < 1200 && got < 1048576)
+                        {
+                            int r = rs.Read(buf, 0, buf.Length);
+                            if (r <= 0) break;
+                            got += r;
+                        }
+                        sw.Stop();
+                        double sec = sw.Elapsed.TotalSeconds;
+                        if (sec < 0.2) sec = 0.2;
+                        ci.Kbps = got / sec / 1024.0;
+                    }
+                    lock (chans) chans.Add(ci);
+                }
+            }
+            catch { }
+            finally { if (req != null) { try { req.Abort(); } catch { } } }
+        }
+
+        // 每个分片的通道顺序：有测速就按速度加权随机；都没测出来就按分片位置轮转，
+        // 避免所有 worker 同时压第一条镜像。
+        List<string> SourcesForSeg(Seg s)
+        {
+            List<ChanInfo> pool = chans.FindAll(c => c.Range);
+            if (pool.Count == 0) return new List<string>(Sources);
+
+            bool measured = false;
+            foreach (ChanInfo c in pool) if (c.Kbps > 1.0) { measured = true; break; }
+
+            List<string> order = new List<string>();
+            if (!measured)
+            {
+                long span = 4L << 20;
+                int shift = (int)((s.Start / span) % pool.Count);
+                for (int i = 0; i < pool.Count; i++) order.Add(pool[(i + shift) % pool.Count].Url);
+                return order;
+            }
+
+            List<KeyValuePair<string, double>> keys = new List<KeyValuePair<string, double>>();
+            lock (rnd)
+            {
+                foreach (ChanInfo c in pool)
+                {
+                    double w = Math.Sqrt(Math.Max(1.0, c.Kbps));
+                    double u = 1.0 - rnd.NextDouble();
+                    double key = -Math.Log(u) / w;
+                    keys.Add(new KeyValuePair<string, double>(c.Url, key));
+                }
+            }
+            keys.Sort(delegate(KeyValuePair<string, double> a, KeyValuePair<string, double> b)
+            { return a.Value.CompareTo(b.Value); });
+            foreach (KeyValuePair<string, double> k in keys) order.Add(k.Key);
+            return order;
         }
 
         long DetectSize()
@@ -381,8 +530,8 @@ namespace FastGet
         void BuildSegments()
         {
             long segSize = Size / Math.Max(1, Concurrency * 4);
-            if (segSize < (1L << 20)) segSize = 1L << 20;
-            if (segSize > (8L << 20)) segSize = 8L << 20;
+            if (segSize < (512L << 10)) segSize = 512L << 10;
+            if (segSize > (4L << 20)) segSize = 4L << 20;
 
             long pos = 0;
             while (pos < Size)
@@ -499,18 +648,17 @@ namespace FastGet
 
         bool FetchSegment(Seg s)
         {
-            int n = Sources.Count;
-            if (n == 0) return false;
-            int offset = (int)((s.Start / (8L << 20)) % n);
-            for (int attempt = 0; attempt < n + 1 && !Stop; attempt++)
+            List<string> order = SourcesForSeg(s);
+            if (order.Count == 0) return false;
+            for (int attempt = 0; attempt < order.Count && !Stop; attempt++)
             {
-                string src = Sources[(offset + attempt) % n];
-                if (FetchOnce(s, src)) return true;
+                bool canSwitch = attempt < order.Count - 1;
+                if (FetchOnce(s, order[attempt], canSwitch)) return true;
             }
             return false;
         }
 
-        bool FetchOnce(Seg s, string src)
+        bool FetchOnce(Seg s, string src, bool canSwitch)
         {
             HttpWebRequest req = null;
             try
@@ -536,6 +684,8 @@ namespace FastGet
                         byte[] buf = new byte[131072];
                         long pos = from;
                         long end = s.End;
+                        long windowBytes = 0;
+                        Stopwatch windowSw = Stopwatch.StartNew();
                         while ((end < 0 || pos <= end) && !Stop)
                         {
                             while (Pause && !Stop) Thread.Sleep(200);
@@ -550,6 +700,19 @@ namespace FastGet
                             }
                             pos += r;
                             s.Written += r;
+
+                            // 持续低速（常见于中转站开头给满后掐速）且后面还有半截：主动断开换源续传。
+                            // 最后一个源不换，避免所有源都慢时无谓反复重连。
+                            windowBytes += r;
+                            if (windowSw.ElapsedMilliseconds >= 8000)
+                            {
+                                double kbps = windowBytes / windowSw.Elapsed.TotalSeconds / 1024.0;
+                                long remain = end < 0 ? long.MaxValue : end - pos + 1;
+                                if (canSwitch && kbps < 20.0 && remain > (512L << 10))
+                                    return false;
+                                windowBytes = 0;
+                                windowSw.Restart();
+                            }
 
                             // 限速：全局限速（所有连接合计），按"累计字节 / 允许速率"超前就睡
                             if (MaxBps > 0)

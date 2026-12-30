@@ -4665,7 +4665,9 @@ namespace FastGet
                         prog.Maximum = 1000;
                         SetStatus((dl.Size > 0 ? ("文件 " + Fmt(dl.Size) + "，") : "未取到大小，")
                             + "切成 " + dl.SegCount + " 片，"
-                            + (dl.SingleMode ? "单连接顺序下载中…" : dl.Concurrency + " 连接并发下载中…"));
+                            + (dl.SingleMode
+                                ? "当前通道不支持分片，单连接顺序下载中…（可换支持 Range 的镜像后重下）"
+                                : dl.Concurrency + " 连接、" + dl.RangeSourceCount + " 条分片通道并发下载中…"));
                     });
                     dl.Run();
 
